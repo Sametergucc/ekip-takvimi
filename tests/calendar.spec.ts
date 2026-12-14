@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Temporal } from "@js-temporal/polyfill";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type APIRequestContext, type APIResponse, type Locator } from "@playwright/test";
 
@@ -194,6 +195,7 @@ test("Tarih kesişimi, hariç bitiş ve saat diliminden bağımsız tüm gün ka
 
 test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", async ({ page, browser, baseURL }) => {
   const email = createEmail("arayuz");
+  const today = Temporal.Now.plainDateISO("Europe/Istanbul");
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Profilini oluştur" })).toBeVisible();
@@ -203,7 +205,7 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await page.getByLabel("E-posta", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Hesap oluştur" }).click();
   await expectDarkText(page.getByRole("heading", { name: "Takvimim" }));
-  await expectDarkText(page.locator(".toc-root [aria-hidden=false] > .toc-paper .toc-month-title"));
+  await expectDarkText(page.getByRole("button", { name: "Kişisel", exact: true }));
   await expect(page.getByText("Deniz Işık", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Profilim", exact: true }).click();
   await page.reload();
@@ -220,7 +222,7 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
 
   await page.getByRole("button", { name: "Etkinlik ekle", exact: true }).click();
   await page.getByLabel("Başlık").fill("Kişisel plan");
-  await page.getByLabel("Tüm gün").check();
+  await page.getByRole("checkbox", { name: "Tüm gün", exact: true }).check();
   await page.getByRole("button", { name: "Kaydet", exact: true }).click();
   await expect(page.getByRole("button", { name: "Kişisel plan etkinliğini düzenle" })).toBeVisible();
 
@@ -240,6 +242,32 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await page.getByRole("button", { name: "Kaydet", exact: true }).click();
   await expect(page.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Kişisel plan etkinliğini düzenle" })).toBeVisible();
+
+  const view = page.getByRole("combobox", { name: "Takvim görünümü" });
+  await view.selectOption("day");
+  const currentDay = today.toLocaleString("tr-TR", { day: "numeric", month: "long" });
+  await page.getByRole("button", { name: `${currentDay} 09:00 için etkinlik ekle`, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Etkinlik ekle" });
+  await expect(dialog.getByLabel("Başlangıç", { exact: true })).toHaveValue(`${today}T09:00`);
+  await dialog.getByLabel("Başlık").fill("Tasarım hazırlığı");
+  await dialog.getByRole("button", { name: "Kaydet" }).click();
+  const meetup = page.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" });
+  const prep = page.getByRole("button", { name: "Tasarım hazırlığı etkinliğini düzenle" });
+  await expect(prep).toBeVisible();
+  const a = (await meetup.boundingBox())!;
+  const b = (await prep.boundingBox())!;
+  expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+  expect(Math.abs(a.x - b.x)).toBeGreaterThan(Math.min(a.width, b.width));
+
+  const search = page.getByRole("searchbox", { name: "Görünümde etkinlik ara" });
+  await search.fill("TOPLANTI");
+  await expect(meetup).toBeVisible();
+  await expect(prep).toHaveCount(0);
+  await search.clear();
+  await page.getByRole("button", { name: "Sonraki dönem" }).click();
+  await expect(page.getByText("Bu tarih aralığında etkinlik yok.")).toBeVisible();
+  await page.getByRole("button", { name: "Bugün" }).click();
+  await expect(meetup).toBeVisible();
 
   const teammate = await browser.newPage({ baseURL });
   await teammate.goto("/");
@@ -261,14 +289,21 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await page.getByRole("button", { name: "Ekip", exact: true }).click();
   await expect(page.getByRole("button", { name: "Kişisel plan etkinliğini düzenle" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" })).toBeVisible();
-  await page.getByRole("button", { name: "Tear off this month" }).click();
-  await expect(page.getByText("Bu ay için etkinlik yok")).toBeVisible();
-  await page.getByRole("button", { name: "Put the last sheet back" }).click();
-  await expect(page.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" })).toBeVisible();
   await page.getByRole("button", { name: "Kişisel", exact: true }).click();
   await expect(page.getByRole("button", { name: "Kişisel plan etkinliğini düzenle" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" })).toHaveCount(0);
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(view).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Notlarım", exact: true }).click();
+  const monthTitle = page.locator(".toc-root [aria-hidden=false] > .toc-paper .toc-month-title");
+  await expectDarkText(monthTitle);
+  const originalMonth = await monthTitle.innerText();
+  await page.getByRole("button", { name: "Tear off this month" }).click();
+  await expect(monthTitle).not.toHaveText(originalMonth);
+  await page.getByRole("button", { name: "Put the last sheet back" }).click();
+  await expect(monthTitle).toHaveText(originalMonth);
   await page.getByRole("button", { name: /Pin a note on the/ }).click();
   const editor = page.getByRole("dialog", { name: "Note for this day" });
   await editor.getByRole("button", { name: "mint", exact: true }).click();

@@ -9,6 +9,7 @@ import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
 import "./globals.css";
+import "./calendar.css";
 import "./tear-off.css";
 
 export const metadata: Metadata = {

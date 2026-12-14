@@ -1,26 +1,36 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, LogOut, UserRound, UsersRound } from "lucide-react";
-import type { Profile, Team } from "@/lib/contracts";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { CalendarDays, Layers, LogOut, NotebookPen, Search, UserRound, UsersRound } from "lucide-react";
+import type { Profile, Team, View } from "@/lib/contracts";
 import { client, errorText, RequestFailure } from "@/lib/client/api";
 import { AuthScreen, Brand } from "./auth-screen";
 import { Calendar } from "./calendar";
+import { calendarColor } from "./calendar-grid";
 import { ProfilePanel } from "./profile-panel";
 import { TeamSettings } from "./team-settings";
 
-type Panel = "takvimim" | "ekibim" | "profilim";
+type Panel = "takvimim" | "ekibim" | "notlarim" | "profilim";
 
 const navigation = [
   { id: "takvimim", label: "Takvimim", Icon: CalendarDays },
   { id: "ekibim", label: "Ekibim", Icon: UsersRound },
-  { id: "profilim", label: "Profilim", Icon: UserRound },
+  { id: "notlarim", label: "Notlarım", Icon: NotebookPen },
+] as const;
+
+const scopes = [
+  { id: "personal", label: "Kişisel", Icon: UserRound, color: "violet" },
+  { id: "all", label: "Tümü", Icon: Layers, color: "" },
+  { id: "team", label: "Ekip", Icon: UsersRound, color: "teal" },
 ] as const;
 
 export function Workspace() {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [teams, setTeams] = useState<Team[]>([]);
   const [panel, setPanel] = useState<Panel>("takvimim");
+  const [scope, setScope] = useState<{ view: View; teamId?: string }>({ view: "personal" });
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
 
   const refreshTeams = useCallback(async () => {
@@ -41,7 +51,7 @@ export function Workspace() {
   useEffect(() => {
     function restoreView() {
       const view = new URLSearchParams(window.location.search).get("gorunum");
-      setPanel(view === "ekibim" || view === "profilim" ? view : "takvimim");
+      setPanel(view === "ekibim" || view === "profilim" || view === "notlarim" ? view : "takvimim");
     }
     restoreView();
     window.addEventListener("popstate", restoreView);
@@ -67,10 +77,17 @@ export function Workspace() {
       setError("");
       setProfile(null);
       setTeams([]);
+      setScope({ view: "personal" });
+      setSearch("");
       goTo("takvimim", true);
     } catch (failure) {
       setError(errorText(failure));
     }
+  }
+
+  function selectCalendar(view: View, teamId?: string) {
+    setScope({ view, teamId });
+    goTo("takvimim");
   }
 
   if (profile === undefined) return <section className="initial-state"><Brand /><p role="status">Takvimin açılıyor…</p></section>;
@@ -81,33 +98,48 @@ export function Workspace() {
   </>;
 
   const name = [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.email;
-  const initials = ((profile.first_name?.[0] ?? "") + (profile.last_name?.[0] ?? "") || profile.email[0]).toLocaleUpperCase("tr-TR");
+  const teamId = teams.some((team) => team.id === scope.teamId) ? scope.teamId : undefined;
 
-  return <div className="workspace">
-    <header className="app-header">
-      <div className="app-header-inner">
-        <Brand />
-        <nav className="app-navigation" aria-label="Çalışma alanı">
-          {navigation.map(({ id, label, Icon }) => <button type="button" key={id}
-            aria-current={panel === id ? "page" : undefined} onClick={() => goTo(id)}>
-            <Icon aria-hidden="true" size={17} />{label}
-          </button>)}
-        </nav>
-        <div className="account-actions">
-          <button type="button" className="account-button" aria-label="Profilimi aç" onClick={() => goTo("profilim")}>
-            <span className="avatar" aria-hidden="true">{initials}</span><span className="account-name">{name}</span>
-          </button>
-          <button type="button" className="icon-button logout-button" aria-label="Çıkış yap" title="Çıkış yap" onClick={signOut}>
-            <LogOut aria-hidden="true" size={17} />
-          </button>
-        </div>
-      </div>
+  return <section className="workspace" aria-label="Ekip Takvimi çalışma alanı">
+    <aside className="workspace-sidebar" aria-label="Takvim menüsü">
+      <header className="sidebar-brand"><Brand /></header>
+      <nav className="sidebar-actions" aria-label="Çalışma alanı">
+        <h2 className="sidebar-label">Çalışma alanı</h2>
+        {navigation.map(({ id, label, Icon }) => <button type="button" key={id}
+          aria-current={panel === id ? "page" : undefined} onClick={() => goTo(id)}>
+          <Icon aria-hidden="true" size={17} />{label}
+        </button>)}
+      </nav>
+      <section className="sidebar-actions sidebar-calendars" aria-labelledby="sidebar-calendar-label">
+        <h2 className="sidebar-label" id="sidebar-calendar-label">Takvimler</h2>
+        {scopes.map(({ id, label, Icon, color }) => <button type="button" key={id} data-calendar-color={color}
+          aria-pressed={panel === "takvimim" && scope.view === id && !teamId} onClick={() => selectCalendar(id)}>
+          <Icon aria-hidden="true" size={16} />{label}
+        </button>)}
+        {teams.map((team) => <button type="button" key={team.id} data-calendar-color={calendarColor(team.id)}
+          aria-pressed={panel === "takvimim" && teamId === team.id} onClick={() => selectCalendar("team", team.id)}>
+          <CalendarDays aria-hidden="true" size={16} />{team.name}
+        </button>)}
+      </section>
+      <button type="button" className="sidebar-logout" aria-label="Çıkış yap" onClick={signOut}>
+        <LogOut aria-hidden="true" size={17} />Çıkış yap
+      </button>
+    </aside>
+    <header className="workspace-topbar">
+      {panel === "takvimim" ? <label className="calendar-search">
+        <Search aria-hidden="true" size={17} />
+        <input type="search" aria-label="Görünümde etkinlik ara" placeholder="Etkinlik ara…" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label> : <p className="topbar-context">{panel === "ekibim" ? "Ekip yönetimi" : panel === "notlarim" ? "Kişisel notlar" : "Hesap"}</p>}
+      <button type="button" className="account-button" aria-label="Profilim" aria-current={panel === "profilim" ? "page" : undefined} onClick={() => goTo("profilim")}>
+        <Avatar name={name} size="sm" tooltip={false} />{name}
+      </button>
     </header>
-    <div className="app-content">
+    <section className="app-content" data-panel={panel}>
       {error && <p className="workspace-message error" role="alert">{error}</p>}
       {panel === "ekibim" ? <TeamSettings teams={teams} onChanged={refreshTeams} /> :
         panel === "profilim" ? <ProfilePanel profile={profile} onSave={setProfile} /> :
-          <Calendar key={profile.time_zone} teams={teams} timeZone={profile.time_zone} />}
-    </div>
-  </div>;
+          <Calendar key={panel + profile.time_zone} teams={teams} timeZone={profile.time_zone}
+            view={scope.view} teamId={teamId} search={search} notes={panel === "notlarim"} />}
+    </section>
+  </section>;
 }
