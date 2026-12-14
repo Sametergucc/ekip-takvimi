@@ -1,0 +1,53 @@
+import type { CalendarEvent, EventFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
+
+export class RequestFailure extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch("/api" + path, {
+    ...options,
+    cache: "no-store",
+    headers: options.body ? { "Content-Type": "application/json" } : undefined,
+  });
+  if (response.status === 204) return undefined as T;
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload === null) {
+    throw new RequestFailure(response.status, payload?.error?.code ?? "server_error",
+      payload?.error?.fields?.[0]?.message ?? payload?.error?.message ?? "İşlem şu anda tamamlanamadı.");
+  }
+  return payload.data as T;
+}
+
+const send = <T>(path: string, method: string, value: unknown) =>
+  request<T>(path, { method, body: JSON.stringify(value) });
+
+export const client = {
+  profile: () => request<Profile>("/me"),
+  setTimeZone: (time_zone: string) => send<Profile>("/me", "PATCH", { time_zone }),
+  signIn: (email: string, password: string) => send("/auth/sign-in", "POST", { email, password }),
+  signUp: (email: string, password: string) => send("/auth/sign-up", "POST", { email, password }),
+  signOut: () => request<void>("/auth/sign-out", { method: "POST" }),
+  teams: () => request<Team[]>("/teams"),
+  createTeam: (name: string) => send<Team & TeamCode>("/teams", "POST", { name }),
+  members: (id: string, signal?: AbortSignal) => request<Member[]>("/teams/" + id + "/members", { signal }),
+  rotateCode: (id: string) => request<TeamCode>("/teams/" + id + "/code", { method: "POST" }),
+  joinTeam: (code: string) => send<{ team_id: string }>("/teams/join", "POST", { code }),
+  removeMember: (id: string, user: string) => request<void>("/teams/" + id + "/members/" + user, { method: "DELETE" }),
+  events: (params: { from: string; to: string; view: View; team_id?: string; time_zone: string }, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ from: params.from, to: params.to, view: params.view, time_zone: params.time_zone });
+    if (params.team_id) query.set("team_id", params.team_id);
+    return request<CalendarEvent[]>("/events?" + query, { signal });
+  },
+  event: (id: string) => request<CalendarEvent>("/events/" + id),
+  createEvent: (event: EventFields & { team_id: string | null }) => send<CalendarEvent>("/events", "POST", event),
+  updateEvent: (id: string, event: EventFields & { version: number }) => send<CalendarEvent>("/events/" + id, "PUT", event),
+  deleteEvent: (id: string, version: number) => send<void>("/events/" + id, "DELETE", { version }),
+};
+
+export function errorText(error: unknown) {
+  return error instanceof RequestFailure ? error.message : "İşlem şu anda tamamlanamadı. Bağlantını kontrol et.";
+}

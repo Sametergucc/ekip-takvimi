@@ -1,0 +1,20 @@
+{
+  "project_id": "ekip-takvimi",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"] },
+  "db": { "port": 54322, "shadow_port": 54320, "major_version": 17, "seed": { "enabled": false } },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": false },
+  "storage": { "enabled": false },
+  "realtime": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3000",
+    "minimum_password_length": 8,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": false
+    }
+  }
+}

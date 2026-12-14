@@ -1,0 +1,233 @@
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { expect, test, type APIRequestContext, type APIResponse } from "@playwright/test";
+
+const password = "LocalCalendar-2026!!";
+const period = "?from=2026-12-01&to=2027-01-01";
+const createEmail = (name: string) => name + "-" + randomUUID().slice(0, 8) + "@example.com";
+const timed = (title: string) => ({
+  title, all_day: false, starts_at: "2026-12-14T09:00:00Z", ends_at: "2026-12-14T10:00:00Z",
+});
+
+async function response<T>(reply: APIResponse, status = 200): Promise<T> {
+  expect(reply.status(), await reply.text()).toBe(status);
+  return (await reply.json()).data as T;
+}
+
+async function failure(reply: APIResponse, status: number, code: string) {
+  expect(reply.status(), await reply.text()).toBe(status);
+  expect((await reply.json()).error.code).toBe(code);
+}
+
+async function register(actor: APIRequestContext, email: string) {
+  const payload = await response<{ authenticated: boolean }>(
+    await actor.post("/api/auth/sign-up", { data: { email, password } }), 201,
+  );
+  expect(payload.authenticated).toBe(true);
+  return response<{ user_id: string; email: string; time_zone: string }>(await actor.get("/api/me"));
+}
+
+async function team(actor: APIRequestContext, name: string) {
+  return response<{ id: string; role: string; code: string }>(await actor.post("/api/teams", { data: { name } }), 201);
+}
+
+type Record = { id: string; title: string; version: number; created_by: string; updated_by: string; team_name: string | null };
+async function event(actor: APIRequestContext, data: object) {
+  return response<Record>(await actor.post("/api/events", { data }), 201);
+}
+
+test("Ekip kodu, kişisel erişim, üyelik iptali ve eşzamanlı düzenleme", async ({ playwright, baseURL }) => {
+  const admin = await playwright.request.newContext({ baseURL });
+  const member = await playwright.request.newContext({ baseURL });
+  const other = await playwright.request.newContext({ baseURL });
+  const adminEmail = createEmail("ayse");
+  const memberEmail = createEmail("mehmet");
+  const otherEmail = createEmail("deniz");
+
+  await failure(await admin.get("/api/events" + period), 401, "authentication_required");
+  await failure(await admin.post("/api/teams/join", { data: { code: "0".repeat(20) } }), 401, "authentication_required");
+  const [adminProfile, memberProfile] = await Promise.all([
+    register(admin, adminEmail), register(member, memberEmail), register(other, otherEmail),
+  ]);
+
+  const alpha = await team(admin, "Alfa");
+  const beta = await team(other, "Beta");
+  const gamma = await team(other, "Gama");
+  expect(alpha.role).toBe("admin");
+
+  const join = "/api/teams/join";
+  const alphaCodePath = "/api/teams/" + alpha.id + "/code";
+  const current = await response<{ code: string }>(await admin.post(alphaCodePath), 201);
+  expect(current.code).not.toBe(alpha.code);
+  await failure(await member.post(join, { data: { code: alpha.code } }), 404, "team_code_not_found");
+  const formatted = current.code.toLowerCase().match(/.{4}/g)!.join("-");
+  const acceptance = await Promise.all([
+    member.post(join, { data: { code: formatted } }), member.post(join, { data: { code: formatted } }),
+  ]);
+  for (const reply of acceptance) expect(await response(reply)).toEqual({ team_id: alpha.id });
+  expect(await response(await member.post(join, { data: { code: beta.code } }))).toEqual({ team_id: beta.id });
+  expect(await response(await admin.post(join, { data: { code: beta.code } }))).toEqual({ team_id: beta.id });
+
+  const shared = await event(admin, { ...timed("Alfa toplantısı"), team_id: alpha.id });
+  const memberShared = await event(member, { ...timed("Mehmet'in ekip etkinliği"), team_id: alpha.id });
+  const privacy = await event(admin, timed("Ayşe'nin kişisel etkinliği"));
+  const memberPrivacy = await event(member, timed("Mehmet'in kişisel etkinliği"));
+  const betaRecord = await event(other, { ...timed("Beta toplantısı"), team_id: beta.id });
+  const gammaRecord = await event(other, { ...timed("Gama toplantısı"), team_id: gamma.id });
+
+  const api = "/api/events/";
+  const denied = (actor: APIRequestContext, record: Record) => Promise.all([
+    actor.get(api + record.id).then((reply) => failure(reply, 404, "not_found")),
+    actor.put(api + record.id, { data: { ...timed("Değişti"), version: record.version } }).then((reply) => failure(reply, 404, "not_found")),
+    actor.delete(api + record.id, { data: { version: record.version } }).then((reply) => failure(reply, 404, "not_found")),
+  ]);
+
+  await denied(member, privacy);
+  await denied(admin, memberPrivacy);
+  await denied(other, shared);
+  await failure(await other.post("/api/events", { data: { ...timed("Yetkisiz etkinlik"), team_id: alpha.id } }), 404, "not_found");
+  await failure(await member.get("/api/events" + period + "&view=team&team_id=" + gamma.id), 404, "not_found");
+  await failure(await member.post(alphaCodePath), 403, "forbidden");
+  await failure(await member.delete("/api/teams/" + alpha.id + "/members/" + adminProfile.user_id), 403, "forbidden");
+
+  const view = async (suffix = "") => response<Record[]>(await member.get("/api/events" + period + suffix));
+  const ids = (events: Record[]) => events.map(({ id }) => id).sort();
+  expect(ids(await view())).toEqual([shared.id, memberShared.id, memberPrivacy.id, betaRecord.id].sort());
+  expect(ids(await view("&view=personal"))).toEqual([memberPrivacy.id]);
+  expect(ids(await view("&view=team"))).toEqual([shared.id, memberShared.id, betaRecord.id].sort());
+  expect(await view("&view=team&team_id=" + beta.id)).toEqual([expect.objectContaining({ id: betaRecord.id, team_name: "Beta" })]);
+  expect(ids(await view())).not.toContain(gammaRecord.id);
+
+  const sharedRead = await response<Record>(await member.get(api + shared.id));
+  const updated = await response<Record>(await member.put(api + shared.id, { data: { ...timed("Yeni toplantı başlığı"), version: sharedRead.version } }));
+  expect(updated).toMatchObject({ created_by: adminProfile.user_id, updated_by: memberProfile.user_id, version: 2 });
+  await failure(await member.put(api + shared.id, {
+    data: { ...timed("Kapsamı değiştir"), team_id: beta.id, version: updated.version },
+  }), 400, "invalid_input");
+
+  const race = await Promise.all([
+    admin.put(api + shared.id, { data: { ...timed("Birinci güncelleme"), version: updated.version } }),
+    member.put(api + shared.id, { data: { ...timed("İkinci güncelleme"), version: updated.version } }),
+  ]);
+  expect(race.map((reply) => reply.status()).sort()).toEqual([200, 409]);
+  await failure(race.find((reply) => reply.status() === 409)!, 409, "event_version_conflict");
+  const winner = await response<Record>(race.find((reply) => reply.status() === 200)!);
+  expect(winner.version).toBe(3);
+  expect(await response<Record>(await member.get(api + shared.id))).toMatchObject({ title: winner.title, version: winner.version });
+  await failure(await admin.delete(api + shared.id, { data: { version: updated.version } }), 409, "event_version_conflict");
+  expect((await member.delete(api + shared.id, { data: { version: winner.version } })).status()).toBe(204);
+
+  // Check database permissions through Supabase's Data API as a real authenticated user.
+  const raw = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  expect((await raw.auth.signInWithPassword({ email: memberEmail, password })).error).toBeNull();
+  expect(await raw.from("events").select("id").eq("id", privacy.id)).toMatchObject({ data: [], error: null });
+  expect((await raw.from("events").update({ title: "Doğrudan güncelleme" }).eq("id", memberShared.id)).error?.code).toBe("42501");
+
+  expect((await admin.delete("/api/teams/" + alpha.id + "/members/" + memberProfile.user_id)).status()).toBe(204);
+  await denied(member, memberShared);
+  await failure(await member.post(join, { data: { code: current.code } }), 404, "team_code_not_found");
+  expect(ids(await view())).toEqual([memberPrivacy.id, betaRecord.id].sort());
+  expect(await raw.from("events").select("id").eq("id", memberShared.id)).toMatchObject({ data: [], error: null });
+  expect(await response<Record>(await admin.get(api + memberShared.id))).toMatchObject({ created_by: memberProfile.user_id });
+  expect((await member.delete(api + memberPrivacy.id, { data: { version: memberPrivacy.version } })).status()).toBe(204);
+
+  await Promise.all([admin.dispose(), member.dispose(), other.dispose()]);
+});
+
+test("Tarih kesişimi, hariç bitiş ve saat diliminden bağımsız tüm gün kayıtları", async ({ playwright, baseURL }) => {
+  const actor = await playwright.request.newContext({ baseURL });
+  const profile = await register(actor, createEmail("tarih"));
+  expect(profile.time_zone).toBe("Europe/Istanbul");
+  const carries = await event(actor, {
+    title: "Aylar arası", all_day: true, start_date: "2026-11-29", end_date: "2026-12-02",
+  });
+  const exclusive = await event(actor, {
+    title: "Önceki gün biter", all_day: true, start_date: "2026-11-29", end_date: "2026-12-01",
+  });
+  const timedCarry = await event(actor, {
+    title: "Aralığa taşan saatli etkinlik", all_day: false, starts_at: "2026-11-30T20:55:00Z", ends_at: "2026-11-30T21:05:00Z",
+  });
+  const onlyInIstanbul = await event(actor, {
+    title: "İstanbul'da 14 Aralık", all_day: false, starts_at: "2026-12-13T22:00:00Z", ends_at: "2026-12-13T23:00:00Z",
+  });
+  const allDay = await event(actor, {
+    title: "14 Aralık tüm gün", all_day: true, start_date: "2026-12-14", end_date: "2026-12-15",
+  });
+  const ids = async (path: string) => (await response<Record[]>(await actor.get(path))).map(({ id }) => id);
+
+  expect(await ids("/api/events" + period)).toEqual(expect.arrayContaining([carries.id, timedCarry.id]));
+  expect(await ids("/api/events" + period)).not.toContain(exclusive.id);
+  const oneDay = "/api/events?from=2026-12-14&to=2026-12-15";
+  expect(await ids(oneDay)).toEqual(expect.arrayContaining([allDay.id, onlyInIstanbul.id]));
+  const patched = await response<{ time_zone: string }>(await actor.patch("/api/me", { data: { time_zone: "America/Los_Angeles" } }));
+  expect(patched.time_zone).toBe("America/Los_Angeles");
+  expect(await ids(oneDay)).toEqual([allDay.id]);
+  expect(await ids("/api/events?from=2026-12-15&to=2026-12-16")).not.toContain(allDay.id);
+  await failure(await actor.post("/api/events", {
+    data: { title: "Geçersiz aralık", all_day: true, start_date: "2026-12-15", end_date: "2026-12-15" },
+  }), 400, "invalid_input");
+  await failure(await actor.post("/api/teams", {
+    headers: { Origin: "https://elsewhere.example" }, data: { name: "Ekip" },
+  }), 403, "forbidden");
+  await actor.dispose();
+});
+
+test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", async ({ page, browser, baseURL }) => {
+  const email = createEmail("arayuz");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Kayıt ekranına geç" }).click();
+  await page.getByLabel("E-posta", { exact: true }).fill(email);
+  await page.getByLabel("Parola").fill(password);
+  await page.getByRole("button", { name: "Hesap oluştur" }).click();
+  await expect(page.getByRole("heading", { name: "Kişisel Takvim" })).toBeVisible();
+  await page.getByRole("button", { name: "Çıkış yap" }).click();
+  await page.getByLabel("E-posta", { exact: true }).fill(email);
+  await page.getByLabel("Parola").fill(password);
+  await page.getByRole("button", { name: "Giriş yap", exact: true }).click();
+
+  await page.getByRole("button", { name: "Etkinlik ekle" }).click();
+  await page.getByLabel("Başlık").fill("Kişisel plan");
+  await page.getByLabel("Tüm gün").check();
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Kişisel plan Kişisel" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Ekipler", exact: true }).click();
+  await page.getByLabel("Yeni ekip adı").fill("Tasarım");
+  await page.getByRole("button", { name: "Ekip oluştur" }).click();
+  await expect(page.getByRole("heading", { name: "Ekip üyeleri" })).toBeVisible();
+  const code = await page.getByLabel("Paylaşılacak ekip kodu").inputValue();
+  expect(code).toMatch(/^[0-9A-F]{4}(?:-[0-9A-F]{4}){4}$/);
+  await page.getByRole("button", { name: "Büyük Takvim" }).click();
+  await page.getByRole("button", { name: "Etkinlik ekle" }).click();
+  await page.getByRole("combobox", { name: "Takvim", exact: true }).selectOption({ label: "Tasarım" });
+  await page.getByLabel("Başlık").fill("Ekip toplantısı");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Ekip toplantısı Tasarım/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kişisel plan Kişisel" })).toBeVisible();
+
+  const teammate = await browser.newPage({ baseURL });
+  await teammate.goto("/");
+  await teammate.getByRole("button", { name: "Kayıt ekranına geç" }).click();
+  await teammate.getByLabel("E-posta", { exact: true }).fill(createEmail("uye"));
+  await teammate.getByLabel("Parola").fill(password);
+  await teammate.getByLabel("Ekip kodu (isteğe bağlı)").fill(code);
+  await teammate.getByRole("button", { name: "Hesap oluştur" }).click();
+  await expect(teammate.getByText("Ekibe katıldın.")).toBeVisible();
+  await teammate.getByRole("button", { name: "Büyük Takvim" }).click();
+  await expect(teammate.getByRole("button", { name: /Ekip toplantısı Tasarım/ })).toBeVisible();
+  await expect(teammate.getByRole("button", { name: "Kişisel plan Kişisel" })).toHaveCount(0);
+  await teammate.close();
+
+  await page.getByRole("combobox", { name: "Göster" }).selectOption("team");
+  await expect(page.getByRole("button", { name: "Kişisel plan Kişisel" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Ekip toplantısı Tasarım/ })).toBeVisible();
+  await page.getByRole("button", { name: "Sonraki ay" }).click();
+  await expect(page.getByText("Bu ay için etkinlik yok.")).toBeVisible();
+  await page.getByRole("button", { name: "Önceki ay" }).click();
+  await expect(page.getByRole("button", { name: /Ekip toplantısı Tasarım/ })).toBeVisible();
+  await page.getByRole("button", { name: "Kişisel Takvim" }).click();
+  await expect(page.getByRole("button", { name: "Kişisel plan Kişisel" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ekip toplantısı Tasarım/ })).toHaveCount(0);
+});

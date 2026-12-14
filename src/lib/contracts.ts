@@ -1,0 +1,38 @@
+export type Team = {
+  id: string;
+  name: string;
+  created_at: string;
+  role: "admin" | "member";
+};
+
+export type Member = {
+  user_id: string;
+  email: string;
+  role: Team["role"];
+};
+
+export type Profile = { user_id: string; email: string; time_zone: string };
+export type View = "all" | "personal" | "team";
+
+export type EventFields = {
+  title: string;
+  description: string | null;
+  location: string | null;
+} & (
+  | { all_day: true; start_date: string; end_date: string; starts_at: null; ends_at: null }
+  | { all_day: false; start_date: null; end_date: null; starts_at: string; ends_at: string }
+);
+
+export type CalendarEvent = EventFields & {
+  id: string;
+  owner_id: string | null;
+  team_id: string | null;
+  team_name?: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  version: number;
+};
+
+export type TeamCode = { code: string };
