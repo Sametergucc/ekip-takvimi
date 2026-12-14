@@ -36,6 +36,10 @@
   color: inherit;
 }
 
+.toc-root .toc-month-title {
+  color: var(--toc-foreground);
+}
+
 @layer theme {
   .toc-root :where(button, textarea) {
     background: transparent;

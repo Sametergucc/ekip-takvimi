@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { expect, test, type APIRequestContext, type APIResponse, type Locator } from "@playwright/test";
 
 const password = "LocalCalendar-2026!!";
 const period = "?from=2026-12-01&to=2027-01-01";
@@ -8,6 +8,18 @@ const createEmail = (name: string) => name + "-" + randomUUID().slice(0, 8) + "@
 const timed = (title: string) => ({
   title, all_day: false, starts_at: "2026-12-14T09:00:00Z", ends_at: "2026-12-14T10:00:00Z",
 });
+
+async function expectDarkText(element: Locator) {
+  await expect(element).toBeVisible();
+  const lightestChannel = await element.evaluate((node) => {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = getComputedStyle(node).color;
+    context.fillRect(0, 0, 1, 1);
+    return Math.max(...context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  });
+  expect(lightestChannel).toBeLessThan(120);
+}
 
 async function response<T>(reply: APIResponse, status = 200): Promise<T> {
   expect(reply.status(), await reply.text()).toBe(status);
@@ -182,6 +194,7 @@ test("Tarih kesişimi, hariç bitiş ve saat diliminden bağımsız tüm gün ka
 
 test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", async ({ page, browser, baseURL }) => {
   const email = createEmail("arayuz");
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Profilini oluştur" })).toBeVisible();
   await expect(page.getByLabel("Parola", { exact: true })).toHaveCount(0);
@@ -189,7 +202,8 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await page.getByLabel("Soyad", { exact: true }).fill("Işık");
   await page.getByLabel("E-posta", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Hesap oluştur" }).click();
-  await expect(page.getByRole("heading", { name: "Takvimim" })).toBeVisible();
+  await expectDarkText(page.getByRole("heading", { name: "Takvimim" }));
+  await expectDarkText(page.locator(".toc-root [aria-hidden=false] > .toc-paper .toc-month-title"));
   await expect(page.getByText("Deniz Işık", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Profilim", exact: true }).click();
   await page.reload();
@@ -215,6 +229,8 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await page.getByRole("button", { name: "Ekip oluştur" }).click();
   await expect(page.getByRole("heading", { name: "Tasarım" })).toBeVisible();
   const code = await page.getByLabel("Paylaşılacak ekip kodu").inputValue();
+  await expectDarkText(page.getByRole("button", { name: "Kodu kopyala", exact: true }));
+  await expectDarkText(page.getByRole("button", { name: "Yeni ekip kodu oluştur", exact: true }));
   expect(code).toMatch(/^[0-9A-F]{4}(?:-[0-9A-F]{4}){4}$/);
   await page.getByRole("button", { name: "Takvimim", exact: true }).click();
   await page.getByRole("button", { name: "Tümü", exact: true }).click();

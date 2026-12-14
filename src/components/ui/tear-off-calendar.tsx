@@ -917,7 +917,7 @@ const SheetFace = React.memo(function SheetFace(props: FaceProps) {
         style={{ paddingTop: TEAR_Y + 14, transform: zt ? `translate(${zt.x.toFixed(2)}px,${zt.y.toFixed(2)}px) scale(${zt.l.toFixed(4)})` : "none", ["--toc-k" as string]: zt ? zt.k.toFixed(4) : 1, ["--toc-gb" as string]: `${zt ? (7 / zt.l).toFixed(2) : 3}px` }}
       >
         <div className="toc-soft flex items-baseline justify-between gap-3">
-          <h3 className="text-[27px] font-bold leading-none tracking-[-0.035em] min-[760px]:text-[30px]">
+          <h3 className="toc-month-title text-[27px] font-bold leading-none tracking-[-0.035em] min-[760px]:text-[30px]">
             {names.monthsLong[month]} <span className="font-medium text-muted-foreground">{year}</span>
           </h3>
           <span className="hidden text-[11px] font-semibold uppercase tracking-[.14em] text-muted-foreground min-[420px]:block">Sheet {pad2(month + 1)}/12</span>

@@ -17,5 +17,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="tr"><body><Theme theme={neutralTheme}><main id="uygulama">{children}</main></Theme></body></html>;
+  return <html lang="tr"><body><Theme theme={neutralTheme} mode="light"><main id="uygulama">{children}</main></Theme></body></html>;
 }
