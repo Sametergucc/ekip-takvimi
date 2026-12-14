@@ -113,3 +113,7 @@ npm test
 ```
 
 Playwright gerektiğinde Next.js’i başlatır. Testler yerel Auth ve PostgreSQL üzerinde kayıt sonrası doğrudan giriş, kodla üyelik, eski kodun iptali, paylaşılan etkinliklerin düzenlenmesi, kişisel gizlilik, tarih sınırları ve temel tarayıcı akışlarını sınar.
+
+## Katkıda bulunanlar
+
+- Uğur Coşkun ([@ugurrcoskun](https://github.com/ugurrcoskun))
