@@ -9,9 +9,18 @@ export type Member = {
   user_id: string;
   email: string;
   role: Team["role"];
+  first_name: string | null;
+  last_name: string | null;
 };
 
-export type Profile = { user_id: string; email: string; time_zone: string };
+export type Profile = {
+  user_id: string;
+  email: string;
+  time_zone: string;
+  first_name: string | null;
+  last_name: string | null;
+  needs_password: boolean;
+};
 export type View = "all" | "personal" | "team";
 
 export type EventFields = {

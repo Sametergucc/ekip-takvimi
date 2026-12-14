@@ -1,6 +1,6 @@
 # Ekip Takvimi
 
-Türkçe arayüzlü bir ekip takvimi. **Kişisel Takvim** yalnızca oturumdaki kullanıcının planlarını gösterir. **Büyük Takvim** kişisel planları ve üye olunan ekiplerin etkinliklerini birleştirir. Görünüm filtreleri aynı etkinlik kayıtlarını kullanır.
+Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini aynı ay görünümünde gösterir. Bir gün seçildiğinde o günün ajandası açılır. **Ekibim** üzerinden ekip oluşturabilir veya kodla bir ekibe katılabilirsin.
 
 ## Yerel kurulum
 
@@ -18,7 +18,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Uygulamayı [yerel takvim adresinden](http://127.0.0.1:3000) aç. E-posta adresi giriş adı olarak kullanılır ve kayıt tamamlandığında oturum doğrudan açılır. **Ekipler → Ekip oluştur** ile ekip kuran kişi yönetici olur. Ekranda çıkan ekip kodunu arkadaşlarına ilet. Ekip arkadaşların kodu kayıt veya giriş formuna yazabilir. Oturumu açık olanlar **Ekipler → Ekibe katıl** alanını kullanabilir.
+Uygulamayı yerel takvim adresinden aç. Ad, soyad ve e-posta ile profil oluşturduğunda oturum doğrudan açılır. Çıkış yaptıktan sonra veya başka bir cihazdan giriş yapmak için **Profilim → Giriş parolası** bölümünde parola belirle. **Ekibim → Ekip oluştur** ile ekip kuran kişi yönetici olur. Ekip arkadaşların paylaşılan kodu kendi oturumlarında **Ekibim → Ekibe katıl** alanına yazabilir. [Yerel takvimi aç](http://127.0.0.1:3000)
 
 Paylaşılan bir kurulumda uygulama için HTTPS adresi kullan. `APP_ORIGIN` değerini bu adresle, Supabase değişkenlerini de projenin URL’si ve yayınlanabilir anahtarıyla doldur. Takvime ayrılmış Supabase projesinde e-posta ve parola ile kaydı etkinleştir ve **Confirm email** ayarını kapat. Migration dosyalarını hedef projeye uygulamak için [Supabase migration akışını](https://supabase.com/docs/guides/deployment/database-migrations) izle.
 
@@ -42,11 +42,12 @@ Tüm uygulama işlemleri aynı origin üzerinden çalışır. Giriş, Supabase o
 
 | Yöntem ve yol | İstek / sonuç |
 | --- | --- |
-| `POST /api/auth/sign-up` | `{email,password}` → 201, `{authenticated:true}` ve oturum çerezi |
+| `POST /api/auth/sign-up` | `{first_name,last_name,email}` → 201, `{authenticated:true}` ve oturum çerezi. `{email,password}` kullanan istemciler de desteklenir |
 | `POST /api/auth/sign-in` | `{email,password}` → 200, `{authenticated:true}` |
 | `POST /api/auth/sign-out` | 204 |
-| `GET /api/me` | `{user_id,email,time_zone}` |
-| `PATCH /api/me` | `{time_zone:"Europe/Istanbul"}` → güncel profil |
+| `GET /api/me` | `{user_id,email,first_name,last_name,time_zone,needs_password}` |
+| `PATCH /api/me` | `{first_name,last_name}` veya `{time_zone:"Europe/Istanbul"}` → güncel profil |
+| `PUT /api/me` | `{password}` → 204, giriş parolası kaydedilir |
 | `GET /api/teams` | Kullanıcının ekipleri. Her ekipte `id`, `name`, `created_at`, `role` |
 | `POST /api/teams` | `{name:"Tasarım"}` → 201, ekip ve paylaşıma hazır `code` |
 | `GET /api/teams/{teamId}/members` | `[{user_id,email,role}]` |

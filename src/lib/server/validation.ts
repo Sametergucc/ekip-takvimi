@@ -5,6 +5,9 @@ import type { EventFields } from "@/lib/contracts";
 
 export const id = z.uuid();
 export const email = z.email().max(254);
+export const profileName = z.string().trim().min(1, "Ad ve soyadını gir.").max(60);
+export const newPassword = z.string().min(8, "En az 8 karakterli bir parola gir.")
+  .refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Daha kısa bir parola gir.");
 export const teamCode = z.string().max(64)
   .transform((value) => value.replace(/[\s-]+/g, "").toUpperCase())
   .refine((value) => /^[0-9A-F]{20}$/.test(value), "Yöneticinin paylaştığı 20 karakterli ekip kodunu gir.");

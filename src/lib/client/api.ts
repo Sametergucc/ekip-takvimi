@@ -27,9 +27,12 @@ const send = <T>(path: string, method: string, value: unknown) =>
 
 export const client = {
   profile: () => request<Profile>("/me"),
+  updateProfile: (first_name: string, last_name: string) => send<Profile>("/me", "PATCH", { first_name, last_name }),
   setTimeZone: (time_zone: string) => send<Profile>("/me", "PATCH", { time_zone }),
+  setPassword: (password: string) => send<void>("/me", "PUT", { password }),
   signIn: (email: string, password: string) => send("/auth/sign-in", "POST", { email, password }),
-  signUp: (email: string, password: string) => send("/auth/sign-up", "POST", { email, password }),
+  signUp: (first_name: string, last_name: string, email: string) =>
+    send("/auth/sign-up", "POST", { first_name, last_name, email }),
   signOut: () => request<void>("/auth/sign-out", { method: "POST" }),
   teams: () => request<Team[]>("/teams"),
   createTeam: (name: string) => send<Team & TeamCode>("/teams", "POST", { name }),

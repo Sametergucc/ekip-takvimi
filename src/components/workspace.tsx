@@ -1,169 +1,113 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { CalendarDays, LogOut, UserRound, UsersRound } from "lucide-react";
 import type { Profile, Team } from "@/lib/contracts";
 import { client, errorText, RequestFailure } from "@/lib/client/api";
+import { AuthScreen, Brand } from "./auth-screen";
 import { Calendar } from "./calendar";
+import { ProfilePanel } from "./profile-panel";
 import { TeamSettings } from "./team-settings";
 
-type Panel = "personal" | "combined" | "teams";
+type Panel = "takvimim" | "ekibim" | "profilim";
+
+const navigation = [
+  { id: "takvimim", label: "Takvimim", Icon: CalendarDays },
+  { id: "ekibim", label: "Ekibim", Icon: UsersRound },
+  { id: "profilim", label: "Profilim", Icon: UserRound },
+] as const;
 
 export function Workspace() {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [teams, setTeams] = useState<Team[]>([]);
-  const [panel, setPanel] = useState<Panel>("personal");
-  const [notice, setNotice] = useState("");
+  const [panel, setPanel] = useState<Panel>("takvimim");
   const [error, setError] = useState("");
-  const [pendingCode, setPendingCode] = useState("");
-  const [joinedTeamId, setJoinedTeamId] = useState("");
 
   const refreshTeams = useCallback(async () => {
     setTeams(await client.teams());
   }, []);
 
   const refreshProfile = useCallback(async () => {
+    setError("");
     try {
-      const user = await client.profile();
-      setProfile(user);
-      await refreshTeams();
+      setProfile(await client.profile());
+      void refreshTeams().catch((failure) => setError(errorText(failure)));
     } catch (failure) {
-      if (failure instanceof RequestFailure && failure.status === 401) {
-        setProfile(null);
-        return;
-      }
-      setError(errorText(failure));
-      setProfile((current) => current ?? null);
+      setProfile(null);
+      if (!(failure instanceof RequestFailure && failure.status === 401)) setError(errorText(failure));
     }
   }, [refreshTeams]);
 
   useEffect(() => {
+    function restoreView() {
+      const view = new URLSearchParams(window.location.search).get("gorunum");
+      setPanel(view === "ekibim" || view === "profilim" ? view : "takvimim");
+    }
+    restoreView();
+    window.addEventListener("popstate", restoreView);
     void refreshProfile();
+    return () => window.removeEventListener("popstate", restoreView);
   }, [refreshProfile]);
 
-  async function finishSignIn(code: string) {
-    setError("");
-    if (code) {
-      setPanel("teams");
-      try {
-        const { team_id } = await client.joinTeam(code);
-        setJoinedTeamId(team_id);
-        setNotice("Ekibe katıldın.");
-      } catch (failure) {
-        setPendingCode(code);
-        setError(errorText(failure));
-      }
+  function goTo(next: Panel, replace = false) {
+    setPanel(next);
+    const url = new URL(window.location.href);
+    if (next === "takvimim") url.searchParams.delete("gorunum");
+    else url.searchParams.set("gorunum", next);
+    if (url.href !== window.location.href) {
+      if (replace) history.replaceState(null, "", url);
+      else history.pushState(null, "", url);
     }
-    await refreshProfile();
   }
 
   async function signOut() {
-    setError("");
+    if (profile?.needs_password && !window.confirm("Hesabına tekrar giriş yapabilmek için çıkmadan önce Profilim ekranında parola belirle. Yine de çıkış yapılsın mı?")) return;
     try {
       await client.signOut();
+      setError("");
       setProfile(null);
-      setPanel("personal");
       setTeams([]);
-      setNotice("");
-      setPendingCode("");
-      setJoinedTeamId("");
+      goTo("takvimim", true);
     } catch (failure) {
       setError(errorText(failure));
     }
   }
 
-  return <div className="stack">
-    <header className="row between">
-      <h1>Ekip Takvimi</h1>
-      {profile ? <div className="row"><span>{profile.email}</span><button onClick={signOut}>Çıkış yap</button></div> : null}
-    </header>
-    {notice ? <p role="status">{notice}</p> : null}
-    {error ? <p className="error" role="alert">{error}</p> : null}
-    {profile === undefined ? <p role="status">Oturum kontrol ediliyor…</p> : null}
-    {profile === null ? <AuthForm onAuthenticated={finishSignIn} /> : null}
-    {profile ? <>
-      <nav className="row" aria-label="Takvim alanları">
-        <button aria-pressed={panel === "personal"} onClick={() => setPanel("personal")}>Kişisel Takvim</button>
-        <button aria-pressed={panel === "combined"} onClick={() => setPanel("combined")}>Büyük Takvim</button>
-        <button aria-pressed={panel === "teams"} onClick={() => { setPanel("teams"); void refreshTeams().catch((failure) => setError(errorText(failure))); }}>Ekipler</button>
-      </nav>
-      {panel === "teams" ? <TeamSettings teams={teams} initialJoinCode={pendingCode} initialTeamId={joinedTeamId} onChanged={async () => {
-        await refreshTeams();
-        setPendingCode("");
-        setError("");
-      }} /> :
-        <Calendar key={panel + "-" + profile.time_zone} teams={teams} personal={panel === "personal"} timeZone={profile.time_zone} />}
-      <TimeZoneForm current={profile.time_zone} onSave={setProfile} />
-    </> : null}
-  </div>;
-}
+  if (profile === undefined) return <section className="initial-state"><Brand /><p role="status">Takvimin açılıyor…</p></section>;
 
-function AuthForm({ onAuthenticated }: { onAuthenticated: (code: string) => Promise<void> }) {
-  const [signingUp, setSigningUp] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  if (!profile) return <>
+    {error && <p className="session-error error" role="alert">{error}</p>}
+    <AuthScreen onAuthenticated={async () => { goTo("takvimim", true); await refreshProfile(); }} />
+  </>;
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const email = String(form.get("email")).trim();
-    const password = String(form.get("password"));
-    const code = String(form.get("code")).trim();
-    setBusy(true);
-    setError("");
-    try {
-      if (signingUp) await client.signUp(email, password);
-      else await client.signIn(email, password);
-      await onAuthenticated(code);
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const name = [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.email;
+  const initials = ((profile.first_name?.[0] ?? "") + (profile.last_name?.[0] ?? "") || profile.email[0]).toLocaleUpperCase("tr-TR");
 
-  return <section className="panel narrow stack">
-    <h2>{signingUp ? "Kayıt ol" : "Giriş yap"}</h2>
-    <form onSubmit={submit}>
-      <label>E-posta<input name="email" type="email" autoComplete="email" required /></label>
-      <label>Parola<input name="password" type="password" minLength={signingUp ? 8 : undefined} autoComplete={signingUp ? "new-password" : "current-password"} required /></label>
-      <label>Ekip kodu (isteğe bağlı)<input name="code" maxLength={64} autoCapitalize="characters" spellCheck={false} /></label>
-      {error ? <p className="error" role="alert">{error}</p> : null}
-      <div className="row">
-        <button className="primary" disabled={busy}>{signingUp ? "Hesap oluştur" : "Giriş yap"}</button>
-        <button type="button" disabled={busy} onClick={() => {
-          setSigningUp(!signingUp);
-          setError("");
-        }}>
-          {signingUp ? "Giriş ekranına dön" : "Kayıt ekranına geç"}
-        </button>
+  return <div className="workspace">
+    <header className="app-header">
+      <div className="app-header-inner">
+        <Brand />
+        <nav className="app-navigation" aria-label="Çalışma alanı">
+          {navigation.map(({ id, label, Icon }) => <button type="button" key={id}
+            aria-current={panel === id ? "page" : undefined} onClick={() => goTo(id)}>
+            <Icon aria-hidden="true" size={17} />{label}
+          </button>)}
+        </nav>
+        <div className="account-actions">
+          <button type="button" className="account-button" aria-label="Profilimi aç" onClick={() => goTo("profilim")}>
+            <span className="avatar" aria-hidden="true">{initials}</span><span className="account-name">{name}</span>
+          </button>
+          <button type="button" className="icon-button logout-button" aria-label="Çıkış yap" title="Çıkış yap" onClick={signOut}>
+            <LogOut aria-hidden="true" size={17} />
+          </button>
+        </div>
       </div>
-    </form>
-  </section>;
-}
-
-function TimeZoneForm({ current, onSave }: { current: string; onSave: (profile: Profile) => void }) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const zone = String(new FormData(event.currentTarget).get("zone"));
-    setError("");
-    setBusy(true);
-    try {
-      onSave(await client.setTimeZone(zone));
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <form className="panel narrow" onSubmit={save}>
-    <div className="row">
-      <label>Saat dilimi<input key={current} name="zone" defaultValue={current} placeholder="Europe/Istanbul" required /></label>
-      <button disabled={busy}>Saat dilimini kaydet</button>
+    </header>
+    <div className="app-content">
+      {error && <p className="workspace-message error" role="alert">{error}</p>}
+      {panel === "ekibim" ? <TeamSettings teams={teams} onChanged={refreshTeams} /> :
+        panel === "profilim" ? <ProfilePanel profile={profile} onSave={setProfile} /> :
+          <Calendar key={profile.time_zone} teams={teams} timeZone={profile.time_zone} />}
     </div>
-    {error ? <p className="error" role="alert">{error}</p> : null}
-  </form>;
+  </div>;
 }
