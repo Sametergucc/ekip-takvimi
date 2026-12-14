@@ -1,6 +1,6 @@
 # Ekip Takvimi
 
-Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini aynı ay görünümünde gösterir. Bir gün seçildiğinde o günün ajandası açılır. **Ekibim** üzerinden ekip oluşturabilir veya kodla bir ekibe katılabilirsin.
+Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini aynı ay görünümünde gösterir. Bir gün seçildiğinde o günün ajandası açılır. Ay yaprağını sürükleyerek sonraki aya geçebilir ve seçtiğin güne bir renkli not sabitleyebilirsin. Sabitlenen notlar kişisel hesabında tutulur. **Ekibim** üzerinden ekip oluşturabilir veya kodla bir ekibe katılabilirsin. [Tear-Off Calendar bileşeni](https://21st.dev/@emiralbayrak038/components/tear-off-calendar)
 
 ## Yerel kurulum
 

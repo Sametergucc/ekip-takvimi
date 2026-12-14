@@ -1,4 +1,5 @@
 import type { CalendarEvent, EventFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
+import type { CalendarNote, CalendarNotes } from "@/components/ui/tear-off-calendar";
 
 export class RequestFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -40,6 +41,9 @@ export const client = {
   rotateCode: (id: string) => request<TeamCode>("/teams/" + id + "/code", { method: "POST" }),
   joinTeam: (code: string) => send<{ team_id: string }>("/teams/join", "POST", { code }),
   removeMember: (id: string, user: string) => request<void>("/teams/" + id + "/members/" + user, { method: "DELETE" }),
+  notes: (signal?: AbortSignal) => request<CalendarNotes>("/notes", { signal }),
+  saveNote: (day: string, note: CalendarNote) => send<void>("/notes/" + day, "PUT", note),
+  deleteNote: (day: string) => request<void>("/notes/" + day, { method: "DELETE" }),
   events: (params: { from: string; to: string; view: View; team_id?: string; time_zone: string }, signal?: AbortSignal) => {
     const query = new URLSearchParams({ from: params.from, to: params.to, view: params.view, time_zone: params.time_zone });
     if (params.team_id) query.set("team_id", params.team_id);

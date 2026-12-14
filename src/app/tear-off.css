@@ -1,0 +1,54 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../components/ui/tear-off-calendar.tsx";
+
+@theme inline {
+  --color-background: var(--toc-card);
+  --color-border: var(--toc-border);
+  --color-muted: var(--toc-muted);
+  --color-muted-foreground: var(--toc-muted-foreground);
+  --color-card: var(--toc-card);
+  --color-card-foreground: var(--toc-foreground);
+  --color-foreground: var(--toc-foreground);
+}
+
+.toc-root {
+  --toc-border: oklch(92.2% 0 0);
+  --toc-muted: oklch(97% 0 0);
+  --toc-muted-foreground: #414f61;
+  --toc-card: oklch(100% 0 0);
+  --toc-foreground: #162332;
+  --toc-neighbor-ink: #526276;
+  --toc-weekend-ink: #36465a;
+  --toc-hover-paper: #e9eef6;
+  --toc-event-ink: #123f72;
+  --toc-event-paper: #e5eef9;
+  --toc-note-ink: #241c19;
+  --toc-note-placeholder: #584433;
+  --toc-on-accent: #fff;
+  --toc-side-secondary: #fff0f1;
+  --toc-side-hover: rgb(0 0 0 / 15%);
+  --toc-side-gloss: rgb(255 255 255 / 8%);
+}
+
+.toc-root aside p:where(:not(.toc-side-detail)) {
+  color: inherit;
+}
+
+@layer theme {
+  .toc-root :where(button, textarea) {
+    background: transparent;
+    border: 0 solid;
+    color: inherit;
+    font: inherit;
+    margin: 0;
+    padding: 0;
+  }
+
+  .toc-root :where(ul) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+}

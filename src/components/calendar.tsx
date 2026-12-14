@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Temporal } from "@js-temporal/polyfill";
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, Plus } from "lucide-react";
 import type { CalendarEvent, Team, View } from "@/lib/contracts";
 import { dateOf, instantOf, todayIn } from "@/lib/dates";
 import { client, errorText } from "@/lib/client/api";
 import { EventEditor } from "./event-editor";
+import { PinnedCalendar } from "./pinned-calendar";
 
-const weekdays = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
-const monthFormat = { month: "long", year: "numeric" } as const;
 const dayFormat = { day: "numeric", month: "long", weekday: "long" } as const;
 
 function eventsOnDay(events: CalendarEvent[], day: Temporal.PlainDate, timeZone: string) {
@@ -41,12 +40,20 @@ export function Calendar({ teams, timeZone }: { teams: Team[]; timeZone: string 
   const current = result?.key === queryKey ? result : undefined;
   const events = current?.events ?? [];
   const daily = eventsOnDay(events, selectedDate, timeZone);
-  const offset = month.dayOfWeek - 1;
-  const weekCount = Math.ceil((month.daysInMonth + offset) / 7);
   const today = todayIn(timeZone);
+  const eventCounts: Record<string, number> = {};
+  if (events.length) {
+    for (let day = 1; day <= month.daysInMonth; day++) {
+      const date = month.with({ day });
+      eventCounts[date.toString()] = eventsOnDay(events, date, timeZone).length;
+    }
+  }
   const timeFormat = new Intl.DateTimeFormat("tr-TR", { timeZone, hour: "2-digit", minute: "2-digit" });
   const clock = (event: CalendarEvent) => event.all_day ? "Tüm gün" : timeFormat.format(new Date(event.starts_at));
   const scope = (event: CalendarEvent) => event.team_id ? event.team_name ?? "Ekip" : "Kişisel";
+  const selectDay = useCallback((day: string) => {
+    setSelectedDate((selected) => selected.toString() === day ? selected : dateOf(day));
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,7 +75,19 @@ export function Calendar({ teams, timeZone }: { teams: Team[]; timeZone: string 
   return <section className="workspace-section">
     <header className="section-title between row">
       <h1>Takvimim</h1>
-      <button className="primary" onClick={() => setEditor("new")}><Plus size={18} aria-hidden="true" />Etkinlik ekle</button>
+      <div className="row">
+        <div className="view-switch" aria-label="Etkinlik görünümü" role="group">
+          {([{ id: "personal", label: "Kişisel" }, { id: "all", label: "Tümü" }, { id: "team", label: "Ekip" }] as const)
+            .map(({ id, label }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
+        </div>
+        {view === "team" && teams.length > 1 && <label className="team-filter">Ekip
+          <select value={activeTeam ?? ""} onChange={(event) => setTeamId(event.target.value)}>
+            <option value="">Tüm ekipler</option>
+            {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+          </select>
+        </label>}
+        <button className="primary" onClick={() => setEditor("new")}><Plus size={18} aria-hidden="true" />Etkinlik ekle</button>
+      </div>
     </header>
     {editor && <EventEditor
       key={editor === "new" ? "new" : editor.id + "-" + editor.version}
@@ -81,52 +100,7 @@ export function Calendar({ teams, timeZone }: { teams: Team[]; timeZone: string 
     />}
 
     <div className="calendar-layout">
-      <section className="calendar-panel" aria-label="Aylık takvim" aria-busy={!current}>
-        <header className="calendar-toolbar row between">
-          <div className="row month-navigation">
-            <h2>{month.toLocaleString("tr-TR", monthFormat)}</h2>
-            <div className="row calendar-stepper">
-              <button className="icon-button" aria-label="Önceki ay" title="Önceki ay" onClick={() => setSelectedDate((value) => value.subtract({ months: 1 }))}><ChevronLeft size={18} aria-hidden="true" /></button>
-              <button className="icon-button" aria-label="Sonraki ay" title="Sonraki ay" onClick={() => setSelectedDate((value) => value.add({ months: 1 }))}><ChevronRight size={18} aria-hidden="true" /></button>
-            </div>
-            <button className="today-button" onClick={() => setSelectedDate(today)}>Bugün</button>
-          </div>
-          <div className="view-switch" aria-label="Etkinlik görünümü" role="group">
-            {([{ id: "personal", label: "Kişisel" }, { id: "all", label: "Tümü" }, { id: "team", label: "Ekip" }] as const)
-              .map(({ id, label }) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>)}
-          </div>
-          {view === "team" && teams.length > 1 && <label className="team-filter">Ekip
-            <select value={activeTeam ?? ""} onChange={(event) => setTeamId(event.target.value)}>
-              <option value="">Tüm ekipler</option>
-              {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-            </select>
-          </label>}
-        </header>
-
-        {current?.error && <p role="alert" className="workspace-message error">{current.error} <button onClick={() => setRevision((number) => number + 1)}>Tekrar dene</button></p>}
-        <div className="calendar-grid">
-          {weekdays.map((day) => <span className="weekday" key={day}>{day}</span>)}
-          {Array.from({ length: weekCount * 7 }, (_, index) => {
-            const day = month.add({ days: index - offset });
-            const inside = day.month === month.month;
-            if (!inside) return <div key={day.toString()} className="calendar-day outside" aria-hidden="true"><span>{day.day}</span></div>;
-            const records = eventsOnDay(events, day, timeZone);
-
-            return <div key={day.toString()} className="calendar-day" data-selected={day.equals(selectedDate)}>
-              <button className="day-select" type="button" aria-label={day.toLocaleString("tr-TR", dayFormat)}
-                aria-pressed={day.equals(selectedDate)} aria-current={day.equals(today) ? "date" : undefined}
-                onClick={() => setSelectedDate(day)}><time dateTime={day.toString()}>{day.day}</time></button>
-              {records.slice(0, 2).map((event) => <button className="calendar-event" type="button" key={event.id}
-                aria-label={event.title + " " + scope(event)} data-scope={event.team_id ? "team" : "personal"}
-                onClick={() => { setSelectedDate(day); setEditor(event); }}><span>{event.title}</span></button>)}
-              {records.length > 2 && <button className="more-events" type="button" onClick={() => setSelectedDate(day)}
-                aria-label={day.day + " için " + records.length + " etkinliği göster"}>+{records.length - 2}</button>}
-              {records.length > 0 && <button className="mobile-event-count" type="button" onClick={() => setSelectedDate(day)}
-                aria-label={day.day + " için " + records.length + " etkinliği göster"}>{records.length}</button>}
-            </div>;
-          })}
-        </div>
-      </section>
+      <PinnedCalendar today={today} eventCounts={eventCounts} onDayChange={selectDay} />
 
       <aside className="agenda" aria-labelledby="agenda-date">
         <header className="agenda-header">
@@ -134,6 +108,7 @@ export function Calendar({ teams, timeZone }: { teams: Team[]; timeZone: string 
           <h2 id="agenda-date">{selectedDate.toLocaleString("tr-TR", dayFormat)}</h2>
         </header>
         {!current && <p className="agenda-status muted" role="status">Etkinlikler yükleniyor…</p>}
+        {current?.error && <p role="alert" className="workspace-message error">{current.error} <button onClick={() => setRevision((number) => number + 1)}>Tekrar dene</button></p>}
         {current && !current.error && !daily.length && <div className="agenda-empty">
           <CalendarDays aria-hidden="true" size={24} />
           <p>{events.length ? "Bu gün için etkinlik yok" : "Bu ay için etkinlik yok"}</p>
