@@ -15,6 +15,7 @@ const messages: Record<string, string> = {
   team_code_not_found: "Ekip kodu geçersiz veya yenilenmiş. Yöneticiden güncel kodu iste.",
   admin_cannot_be_removed: "Ekibin yöneticisi çıkarılamaz.",
   event_version_conflict: "Etkinlik değişti. Güncel kaydı yeniden yükle.",
+  hackathon_version_conflict: "Hackathon değişti. Güncel kaydı yeniden yükle.",
   invalid_credentials: "E-posta adresini ve parolanı kontrol et.",
   user_already_exists: "Bu adresle bir hesap var. Mevcut hesabınla giriş yap.",
   signup_unavailable: "Kayıt şu anda tamamlanamadı.",
@@ -56,6 +57,7 @@ export function dbData<T>(result: { data: T; error: PostgrestError | null }): T 
   if (/^PT4[0-9]{2}$/.test(code) && Object.hasOwn(messages, message)) {
     throw new ApiError(Number(code.slice(2)), message);
   }
+  if (code === "42501") throw new ApiError(403, "forbidden");
   if (["23502", "23514", "22007", "22008", "22P02"].includes(code)) {
     throw new ApiError(400, "invalid_input");
   }

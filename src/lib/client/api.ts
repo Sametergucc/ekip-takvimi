@@ -1,4 +1,4 @@
-import type { Availability, CalendarEvent, EventFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
+import type { Availability, CalendarEvent, EventFields, Hackathon, HackathonFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
 import type { CalendarNote, CalendarNotes } from "@/components/ui/tear-off-calendar";
 
 export class RequestFailure extends Error {
@@ -26,6 +26,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 const send = <T>(path: string, method: string, value: unknown) =>
   request<T>(path, { method, body: JSON.stringify(value) });
 
+const hackathonPath = (teamId: string) => "/teams/" + teamId + "/hackathons";
+
 export const client = {
   profile: () => request<Profile>("/me"),
   updateProfile: (first_name: string, last_name: string) => send<Profile>("/me", "PATCH", { first_name, last_name }),
@@ -42,6 +44,12 @@ export const client = {
   shareAvailability: (id: string, share: boolean) => send<boolean>("/teams/" + id + "/availability", "PATCH", { share }),
   joinTeam: (code: string) => send<{ team_id: string }>("/teams/join", "POST", { code }),
   removeMember: (id: string, user: string) => request<void>("/teams/" + id + "/members/" + user, { method: "DELETE" }),
+  hackathons: (teamId: string, signal?: AbortSignal) => request<Hackathon[]>(hackathonPath(teamId), { signal }),
+  createHackathon: (teamId: string, fields: HackathonFields) => send<Hackathon>(hackathonPath(teamId), "POST", fields),
+  updateHackathon: (teamId: string, id: string, fields: HackathonFields & { version: number }) =>
+    send<Hackathon>(hackathonPath(teamId) + "/" + id, "PUT", fields),
+  deleteHackathon: (teamId: string, id: string, version: number) =>
+    send<void>(hackathonPath(teamId) + "/" + id, "DELETE", { version }),
   notes: (signal?: AbortSignal) => request<CalendarNotes>("/notes", { signal }),
   saveNote: (day: string, note: CalendarNote) => send<void>("/notes/" + day, "PUT", note),
   deleteNote: (day: string) => request<void>("/notes/" + day, { method: "DELETE" }),

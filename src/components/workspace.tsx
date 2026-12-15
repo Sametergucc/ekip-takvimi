@@ -15,7 +15,7 @@ import { TeamSettings } from "./team-settings";
 import { CommandSearch } from "./ui/command-search";
 import { MiniCalendar } from "./ui/mini-calendar";
 
-type Panel = "takvimim" | "ekibim" | "notlarim" | "profilim";
+type Panel = "takvimim" | "ekibim" | "hackathonlar" | "notlarim" | "profilim";
 
 const navigation = [
   { id: "takvimim", label: "Takvimim", Icon: CalendarDays },
@@ -63,8 +63,10 @@ export function Workspace() {
 
   useEffect(() => {
     function restoreView() {
-      const view = new URLSearchParams(window.location.search).get("gorunum");
-      setPanel(view === "ekibim" || view === "profilim" || view === "notlarim" ? view : "takvimim");
+      const query = new URLSearchParams(window.location.search);
+      const view = query.get("gorunum");
+      if (view === "ekibim" && query.get("bolum") === "hackathonlar") setPanel("hackathonlar");
+      else setPanel(view === "ekibim" || view === "profilim" || view === "notlarim" ? view : "takvimim");
     }
     restoreView();
     window.addEventListener("popstate", restoreView);
@@ -85,7 +87,9 @@ export function Workspace() {
     setPanel(next);
     const url = new URL(window.location.href);
     if (next === "takvimim") url.searchParams.delete("gorunum");
-    else url.searchParams.set("gorunum", next);
+    else url.searchParams.set("gorunum", next === "hackathonlar" ? "ekibim" : next);
+    if (next === "hackathonlar") url.searchParams.set("bolum", "hackathonlar");
+    else url.searchParams.delete("bolum");
     if (url.href !== window.location.href) {
       if (replace) history.replaceState(null, "", url);
       else history.pushState(null, "", url);
@@ -144,6 +148,7 @@ export function Workspace() {
 
   const name = [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.email;
   const teamId = teams.some((team) => team.id === scope.teamId) ? scope.teamId : undefined;
+  const teamPanel = panel === "ekibim" || panel === "hackathonlar";
   const today = todayIn(profile.time_zone);
   const miniSelected = focusDate ? dateOf(focusDate) : today;
 
@@ -160,7 +165,7 @@ export function Workspace() {
             <button
               type="button"
               key={id}
-              aria-current={panel === id ? "page" : undefined}
+              aria-current={panel === id || (id === "ekibim" && teamPanel) ? "page" : undefined}
               onClick={() => goTo(id)}
             >
               <Icon aria-hidden="true" size={16} />
@@ -219,7 +224,7 @@ export function Workspace() {
           />
         ) : (
           <p className="topbar-context">
-            {panel === "ekibim" ? "Ekip yönetimi & müsaitlik" : panel === "notlarim" ? "Kişisel yapraklı notlar" : "Hesap & tercihler"}
+            {teamPanel ? "Ekip yönetimi & müsaitlik" : panel === "notlarim" ? "Kişisel yapraklı notlar" : "Hesap & tercihler"}
           </p>
         )}
 
@@ -258,8 +263,9 @@ export function Workspace() {
 
       <section className="app-content" data-panel={panel} ref={content}>
         {error && <p className="workspace-message error" role="alert">{error}</p>}
-        {panel === "ekibim" ? (
-          <TeamSettings teams={teams} onChanged={refreshTeams} />
+        {teamPanel ? (
+          <TeamSettings teams={teams} onChanged={refreshTeams} showHackathons={panel === "hackathonlar"}
+            onSectionChange={(show) => goTo(show ? "hackathonlar" : "ekibim")} />
         ) : panel === "profilim" ? (
           <ProfilePanel profile={profile} onSave={setProfile} />
         ) : panel === "notlarim" ? (
@@ -304,7 +310,7 @@ export function Workspace() {
           <button
             type="button"
             key={id}
-            aria-current={panel === id ? "page" : undefined}
+            aria-current={panel === id || (id === "ekibim" && teamPanel) ? "page" : undefined}
             onClick={() => goTo(id)}
           >
             <Icon size={19} aria-hidden="true" />

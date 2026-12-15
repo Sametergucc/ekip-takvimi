@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Temporal } from "@js-temporal/polyfill";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type APIRequestContext, type APIResponse, type Locator } from "@playwright/test";
+import type { Hackathon, HackathonFields } from "../src/lib/contracts";
 
 const password = "LocalCalendar-2026!!";
 const period = "?from=2026-12-01&to=2027-01-01";
@@ -187,6 +188,92 @@ type Record = { id: string; title: string; version: number; created_by: string; 
 async function event(actor: APIRequestContext, data: object) {
   return response<Record>(await actor.post("/api/events", { data }), 201);
 }
+
+test("Hackathon oluşturma, ekip erişimi ve son tarih doğrulaması", async ({ page, playwright, baseURL }) => {
+  const member = await playwright.request.newContext({ baseURL });
+  const memberEmail = createEmail("hackathon-uye");
+  try {
+    await register(page.request, createEmail("hackathon-admin"));
+    const memberProfile = await register(member, memberEmail);
+    const primary = await team(page.request, "Hackathon Ekibi");
+    const secondary = await team(page.request, "İkinci Ekip");
+    const path = "/api/teams/" + primary.id + "/hackathons";
+    const fields: HackathonFields = {
+      title: "Takvim Hackathonu",
+      application_deadline: "2027-02-12",
+      submission_deadline: "2027-02-20",
+      note: "Ekiple prototipi hazırlayalım.",
+      application_url: "https://example.com/basvuru",
+    };
+
+    await failure(await member.get(path), 403, "forbidden");
+    await failure(await member.post(path, { data: fields }), 403, "forbidden");
+    await failure(await page.request.post(path, { data: { ...fields, application_url: "javascript:alert(1)" } }), 400, "invalid_input");
+    await failure(await page.request.post(path, { data: { ...fields, submission_deadline: "2027-02-11" } }), 400, "invalid_input");
+
+    await page.goto("/?gorunum=ekibim");
+    await page.getByRole("button", { name: "Hackathonlar", exact: true }).click();
+    const teamPicker = page.getByLabel("Ekip seç", { exact: true });
+    await teamPicker.selectOption(primary.id);
+    await page.getByRole("button", { name: "Yeni hackathon" }).click();
+    const editor = page.getByRole("dialog", { name: "Yeni hackathon" });
+    await editor.getByLabel("Hackathon adı").fill(fields.title);
+    await editor.getByLabel("Son başvuru tarihi").fill(fields.application_deadline);
+    await editor.getByLabel("Son teslim tarihi").fill("2027-02-11");
+    await editor.getByLabel("Hackathon notu").fill(fields.note!);
+    await editor.getByLabel("Başvuru bağlantısı").fill(fields.application_url!);
+    await editor.getByRole("button", { name: "Kaydet" }).click();
+    await expect(editor.getByRole("alert")).toHaveText("Son teslim tarihi son başvuru tarihinden önce olamaz.");
+    await editor.getByLabel("Son teslim tarihi").fill(fields.submission_deadline);
+    await editor.getByRole("button", { name: "Kaydet" }).click();
+    const heading = page.getByRole("heading", { name: fields.title });
+    await expect(heading).toBeVisible();
+    await expect(page.getByText("12 Şubat 2027")).toBeVisible();
+    await expect(page.getByText("20 Şubat 2027")).toBeVisible();
+    await expect(page.getByText(fields.note!)).toBeVisible();
+    await expect(page.getByRole("link", { name: /Başvuru bağlantısı/ })).toHaveAttribute("href", fields.application_url!);
+
+    const [created] = await response<Hackathon[]>(await page.request.get(path));
+    expect(created).toMatchObject({ ...fields, team_id: primary.id, version: 1 });
+    await teamPicker.selectOption(secondary.id);
+    await expect(heading).toHaveCount(0);
+    await expect(page.getByText("Bu ekipte henüz hackathon yok.")).toBeVisible();
+    await teamPicker.selectOption(primary.id);
+    await expect(heading).toBeVisible();
+    await failure(await page.request.delete(`/api/teams/${secondary.id}/hackathons/${created.id}`, { data: { version: 1 } }), 404, "not_found");
+
+    const raw = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    expect((await raw.auth.signInWithPassword({ email: memberEmail, password })).error).toBeNull();
+    expect(await raw.from("team_hackathons").select("id").eq("id", created.id)).toMatchObject({ data: [], error: null });
+    await response(await member.post("/api/teams/join", { data: { code: primary.code } }));
+    expect(await response<Hackathon[]>(await member.get(path))).toEqual([created]);
+    const updatedFields = { ...fields, note: "Sunum taslağı hazır." };
+    const resource = path + "/" + created.id;
+    const updated = await response<Hackathon>(await member.put(resource, { data: { ...updatedFields, version: 1 } }));
+    expect(updated).toMatchObject({ ...updatedFields, version: 2 });
+    await failure(await page.request.put(resource, { data: { ...fields, version: 1 } }), 409, "hackathon_version_conflict");
+    expect((await raw.from("team_hackathons").update({ team_id: secondary.id }).eq("id", created.id)).error?.code).toBe("42501");
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Hackathonlar" })).toBeVisible();
+    await teamPicker.selectOption(primary.id);
+    await expect(page.getByText(updatedFields.note)).toBeVisible();
+    expect((await page.request.delete(`/api/teams/${primary.id}/members/${memberProfile.user_id}`)).status()).toBe(204);
+    await failure(await member.delete(resource, { data: { version: 2 } }), 403, "forbidden");
+    expect(await raw.from("team_hackathons").select("id").eq("id", created.id)).toMatchObject({ data: [], error: null });
+
+    await page.getByRole("button", { name: fields.title + " kaydını düzenle" }).click();
+    const saved = page.getByRole("dialog", { name: "Hackathonu düzenle" });
+    await expect(saved.getByLabel("Hackathon notu")).toHaveValue(updatedFields.note);
+    page.once("dialog", (dialog) => dialog.accept());
+    await saved.getByRole("button", { name: "Sil", exact: true }).click();
+    await expect(page.getByText("Bu ekipte henüz hackathon yok.")).toBeVisible();
+  } finally {
+    await member.dispose();
+  }
+});
 
 test("Ekip kodu, kişisel erişim, üyelik iptali ve eşzamanlı düzenleme", async ({ playwright, baseURL }) => {
   const admin = await playwright.request.newContext({ baseURL });

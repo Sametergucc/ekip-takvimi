@@ -55,6 +55,31 @@ export const eventCreate = eventBody({ team_id: id.nullish(), is_task: z.boolean
 export const eventUpdate = eventBody({ version }).refine(validPeriod, periodMessage);
 export const availabilityQuery = z.strictObject({ from: date, time_zone: timeZone });
 
+const hackathonFields = {
+  title: fields.title,
+  application_deadline: date,
+  submission_deadline: date,
+  note: fields.description,
+  application_url: z.string().trim().max(2048)
+    .pipe(z.url({ protocol: /^https?$/, normalize: true, error: "HTTP veya HTTPS ile başlayan geçerli bir başvuru bağlantısı gir." }))
+    .pipe(z.string().max(2048)).nullish(),
+};
+
+const hackathonDeadlineOrder = {
+  path: ["submission_deadline"],
+  message: "Son teslim tarihi son başvuru tarihinden önce olamaz.",
+};
+
+function validHackathonDeadlines({ application_deadline, submission_deadline }: {
+  application_deadline: string;
+  submission_deadline: string;
+}) {
+  return application_deadline <= submission_deadline;
+}
+
+export const hackathonCreate = z.strictObject(hackathonFields).refine(validHackathonDeadlines, hackathonDeadlineOrder);
+export const hackathonUpdate = z.strictObject({ ...hackathonFields, version }).refine(validHackathonDeadlines, hackathonDeadlineOrder);
+
 export const listQuery = z.strictObject({
   from: date,
   to: date,

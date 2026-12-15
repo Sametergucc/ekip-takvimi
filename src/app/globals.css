@@ -678,6 +678,22 @@ form, .stack { display: grid; gap: 1rem; }
   border: 1px solid var(--rule);
 }
 
+.team-sections { padding-block-end: .5rem; border-block-end: 1px solid var(--rule); }
+.team-sections button { border-color: transparent; background: transparent; }
+.team-sections button[aria-current="page"] { border-color: var(--rule); background: var(--surface); color: var(--accent-hover); }
+.team-picker { grid-column: 1 / -1; justify-self: start; flex-wrap: wrap; }
+.team-picker select { max-inline-size: min(18rem, 100%); }
+.team-hackathons { grid-column: 1 / -1; }
+.hackathon-header-copy { min-inline-size: 0; overflow-wrap: anywhere; }
+.hackathon-header-copy p { margin-block-start: .25rem; }
+.hackathon-list { list-style: none; margin: 0; padding: 0; }
+.hackathon-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, auto) auto; align-items: start; gap: 1rem; padding-block: 1rem; border-block-start: 1px solid var(--rule); }
+.hackathon-details { display: grid; gap: .375rem; min-inline-size: 0; }
+.hackathon-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hackathon-dates { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: .375rem .625rem; margin: 0; font-size: .875rem; }
+.hackathon-dates dt { color: var(--muted); }
+.hackathon-dates dd { margin: 0; font-weight: 650; }
+.hackathon-actions { justify-content: flex-end; }
 .members { list-style: none; padding: 0; margin: 0; }
 .member-row {
   display: flex;
@@ -742,6 +758,8 @@ form, .stack { display: grid; gap: 1rem; }
 
 @media (max-width: 64rem) {
   .auth-main, .auth-preview { padding-inline: 2rem; }
+  .hackathon-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .hackathon-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 @media (max-width: 48rem) {
   .auth-shell, .settings-grid { grid-template-columns: minmax(0, 1fr); }
@@ -751,6 +769,8 @@ form, .stack { display: grid; gap: 1rem; }
   .auth-preview figcaption h2 { font-size: 1.875rem; max-width: 20ch; }
   .workspace-section { padding-block: 1.25rem 2rem; gap: 1rem; }
   .panel { padding: 1.125rem; }
+  .hackathon-row { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .hackathon-dates { justify-self: start; }
 }
 @media (max-width: 23rem) {
   .name-grid { grid-template-columns: minmax(0, 1fr); }

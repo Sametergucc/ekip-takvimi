@@ -52,3 +52,17 @@ export type Slot = { starts_at: string; ends_at: string; available: number };
 export type Availability = { total: number; checked: number; slots: Slot[] };
 
 export type TeamCode = { code: string };
+
+export type HackathonFields = {
+  title: string;
+  application_deadline: string;
+  submission_deadline: string;
+  note: string | null;
+  application_url: string | null;
+};
+
+export type Hackathon = HackathonFields & {
+  id: string;
+  team_id: string;
+  version: number;
+};
