@@ -227,224 +227,29 @@
 }
 
 @media (max-width: 55rem) {
-  .phone-month-view, dialog:has(.phone-sheet), .auth-shell, .initial-state {
-    --phone-bg: oklch(16% .025 266);
-    --phone-panel: oklch(22% .028 264);
-    --phone-raised: oklch(28% .035 263);
-    --phone-line: oklch(37% .039 264);
-    --phone-ink: oklch(97% .01 260);
-    --phone-muted: oklch(76% .033 261);
-    --phone-accent: oklch(83% .105 28);
-    --phone-on-accent: oklch(23% .062 22);
-    --phone-pick: oklch(70% .105 258);
-    color-scheme: dark;
-  }
-
-  .workspace:has(.phone-month-view) {
+  .workspace:has(.month-view) {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     grid-template-areas: "content";
     block-size: 100dvh;
     min-block-size: 0;
     padding-block-end: 0;
   }
-  .workspace:has(.phone-month-view) > :is(.workspace-topbar, .mobile-nav) { display: none; }
-  .phone-month-view {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-block-size: 0;
-    min-inline-size: 0;
-    padding-inline: max(.5rem, env(safe-area-inset-left, 0rem)) max(.5rem, env(safe-area-inset-right, 0rem));
-    background: var(--phone-bg);
-    color: var(--phone-ink);
-  }
-  .phone-month-header {
-    display: grid;
-    grid-template-columns: var(--mobile-target) minmax(0, 1fr) var(--mobile-target) var(--mobile-target);
-    align-items: center;
-    gap: .25rem;
-    padding: max(.625rem, env(safe-area-inset-top, 0rem)) .125rem .375rem;
-  }
-  .phone-month-heading { min-inline-size: 0; }
-  .phone-month-heading h1 {
-    display: flex;
-    align-items: baseline;
-    gap: .375rem;
-    color: var(--phone-ink);
-    font-family: var(--font-ui);
-    font-size: clamp(1.35rem, 6vw, 2.1rem);
-    font-weight: 750;
-    letter-spacing: -.055em;
-    overflow-wrap: anywhere;
-  }
-  .phone-month-heading h1 small { color: var(--phone-muted); font-size: .56em; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
-  .phone-month-heading p { color: var(--phone-muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .phone-month-view button.phone-calendar-icon {
-    inline-size: var(--mobile-target);
-    min-block-size: var(--mobile-target);
-    padding: 0;
-    border-color: transparent;
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--phone-ink);
-    box-shadow: none;
-  }
-  .phone-month-view button.phone-calendar-icon:hover { background: var(--phone-panel); }
-  .phone-month-view button.phone-calendar-today { color: var(--phone-accent); }
-  .phone-calendar-search { padding: .25rem 0; }
-  .phone-calendar-search input {
-    inline-size: 100%;
-    min-block-size: var(--mobile-target);
-    border-color: var(--phone-line);
-    background: var(--phone-panel);
-    color: var(--phone-ink);
-    font-size: 1rem;
-  }
-  .phone-calendar-search input::placeholder { color: var(--phone-muted); }
-  .phone-month-pad { display: flex; flex: 1 1 0; min-block-size: 0; flex-direction: column; }
-  .phone-month-controls { display: flex; align-items: center; justify-content: space-between; }
-  .phone-month-controls p { color: var(--phone-muted); font-size: .75rem; font-weight: 650; }
-  .phone-calendar-error { color: var(--phone-accent); font-size: .8125rem; overflow-wrap: anywhere; }
-  .phone-month-weekdays, .phone-month-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .1875rem; }
-  .phone-month-weekdays { padding-block: .25rem .4375rem; color: var(--phone-muted); text-align: center; font-size: .6875rem; font-weight: 750; }
-  .phone-month-weekdays li:nth-child(n + 6) { color: var(--phone-accent); }
-  .phone-month-grid {
-    flex: 1 1 0;
-    min-block-size: 0;
-    grid-template-rows: repeat(var(--phone-weeks), minmax(3.85rem, 1fr));
-    overflow: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
-  }
-  .phone-month-grid li { min-inline-size: 0; min-block-size: 0; }
-  .phone-month-grid .phone-day {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: stretch;
-    gap: .12rem;
-    inline-size: 100%;
-    block-size: 100%;
-    min-block-size: 0;
-    overflow: hidden;
-    padding: .2rem .125rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: var(--phone-panel);
-    color: var(--phone-ink);
-    box-shadow: none;
-    text-align: start;
-  }
-  .phone-month-grid .phone-day[data-events="true"] { background: color-mix(in srgb, var(--phone-panel), var(--phone-pick) 8%); }
-  .phone-month-grid .phone-day[data-outside="true"] { background: color-mix(in srgb, var(--phone-panel), var(--phone-bg) 55%); color: var(--phone-muted); }
-  .phone-month-grid .phone-day:hover:not(:disabled) { background: var(--phone-raised); }
-  .phone-month-grid .phone-day[aria-pressed="true"] { border-color: var(--phone-pick); }
-  .phone-day time {
-    display: grid;
-    place-items: center;
-    align-self: center;
-    min-inline-size: 1.35rem;
-    min-block-size: 1.35rem;
-    border-radius: 50%;
-    font-size: .8rem;
-    line-height: 1;
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-  }
-  .phone-day[data-weekend="true"]:not([data-outside="true"]) time { color: var(--phone-accent); }
-  .phone-month-grid .phone-day[aria-current="date"] time { background: var(--phone-accent); color: var(--phone-on-accent); }
-  .phone-day-event, .phone-day-more { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.55rem, 2.6vw, .7rem); line-height: 1.2; }
-  .phone-day-event {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    padding: .075rem .125rem;
-    border-inline-start: .125rem solid var(--phone-event, var(--phone-pick));
-    border-radius: .1875rem;
-    color: var(--phone-ink);
-    background: color-mix(in srgb, var(--phone-panel), var(--phone-event, var(--phone-pick)) 13%);
-  }
-  .phone-day-event[data-all-day="true"] { background: color-mix(in srgb, var(--phone-panel), var(--phone-event, var(--phone-pick)) 23%); }
-  .phone-day-event[data-calendar-color="violet"] { --phone-event: oklch(78% .122 291); }
-  .phone-day-event[data-calendar-color="teal"] { --phone-event: oklch(80% .114 175); }
-  .phone-day-event[data-calendar-color="blue"] { --phone-event: oklch(79% .113 244); }
-  .phone-day-event[data-calendar-color="rose"] { --phone-event: oklch(80% .122 352); }
-  .phone-day-event[data-calendar-color="amber"] { --phone-event: oklch(82% .125 77); }
-  .phone-day-more { padding-inline-start: .125rem; color: var(--phone-muted); }
-  .phone-month-footer {
-    display: grid;
-    justify-items: center;
-    gap: .25rem;
-    padding-block: .625rem max(.625rem, env(safe-area-inset-bottom, 0rem));
-  }
-  .phone-month-footer p { color: var(--phone-muted); font-size: .75rem; }
-  button.phone-calendar-add {
-    min-block-size: 2.875rem;
-    min-inline-size: min(100%, 12rem);
-    border-radius: 999rem;
-    border-color: var(--phone-accent);
-    background: var(--phone-accent);
-    color: var(--phone-on-accent);
-    font-size: .9375rem;
-    font-weight: 800;
-    box-shadow: none;
-  }
-  button.phone-calendar-add:hover:not(:disabled) { background: color-mix(in srgb, var(--phone-accent), var(--phone-ink) 22%); }
-  :is(.phone-month-view, .phone-sheet) :focus-visible { outline-color: var(--phone-pick); outline-offset: -.15rem; }
-
-  dialog:has(.phone-sheet) {
-    inset: auto 0 0;
-    margin: 0 auto;
-    inline-size: min(100%, 38rem);
-    max-inline-size: 100%;
-    border: 1px solid var(--phone-line);
-    border-radius: 1.35rem 1.35rem 0 0;
-    background: var(--phone-panel);
-    color: var(--phone-ink);
-  }
-  .phone-sheet { display: flex; flex-direction: column; max-block-size: min(84dvh, 42rem); min-inline-size: 0; }
-  .phone-sheet .astryx-dialog-header { padding: .875rem 1rem; border-block-end: 1px solid var(--phone-line); }
-  .phone-sheet h2, .phone-sheet h3 { color: var(--phone-ink); font-family: var(--font-ui); }
-  .phone-sheet-body { overflow: auto; overscroll-behavior: contain; min-block-size: 0; padding: .625rem 1rem; }
-  .phone-sheet-empty { padding: 1rem 0; color: var(--phone-muted); }
-  .phone-sheet .planner-entry { border-color: var(--phone-line); background: var(--phone-raised); }
-  .phone-sheet .planner-entry-button { min-block-size: 3rem; border-color: transparent; background: transparent; color: var(--phone-ink); }
-  .phone-sheet .planner-entry-button:hover { background: var(--phone-raised); }
-  .phone-sheet .agenda-title-text { color: var(--phone-ink); font-size: .9375rem; white-space: normal; overflow-wrap: anywhere; }
-  .phone-sheet :is(.muted, .agenda-title small, .agenda-time) { color: var(--phone-muted); }
-  .phone-sheet-footer { display: grid; justify-items: stretch; padding: .625rem 1rem max(.875rem, env(safe-area-inset-bottom, 0rem)); }
-  .phone-sheet-navigation, .phone-sheet-menu, .phone-sheet-controls { display: grid; gap: .5rem; }
-  .phone-sheet-menu, .phone-sheet-plans { padding-block-end: max(1rem, env(safe-area-inset-bottom, 0rem)); }
-  .phone-sheet-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .phone-sheet :is(button, select):not(.phone-calendar-add, .planner-entry-button, .task-toggle *) {
-    min-block-size: 2.75rem;
-    border-color: var(--phone-line);
-    background: var(--phone-raised);
-    color: var(--phone-ink);
-    box-shadow: none;
-  }
-  .phone-sheet-menu button { justify-content: flex-start; }
-  .phone-sheet-controls select { inline-size: 100%; font-size: 1rem; text-overflow: ellipsis; }
-  .phone-sheet-plans .planning-sidebar { display: grid; gap: .75rem; }
-  .phone-sheet-plans :is(.today-panel, .queue-panel) { margin: 0; border-color: var(--phone-line); background: var(--phone-panel); box-shadow: none; }
-
-  .auth-shell, .initial-state { background: var(--phone-bg); color: var(--phone-ink); }
-  .auth-main { padding: 1.125rem max(1rem, env(safe-area-inset-right, 0rem)) max(1rem, env(safe-area-inset-bottom, 0rem)) max(1rem, env(safe-area-inset-left, 0rem)); color: var(--phone-ink); }
+  .workspace:has(.month-view) > :is(.workspace-topbar, .mobile-nav) { display: none; }
+  .auth-shell, .initial-state { color-scheme: dark; background: var(--month-bg); color: var(--month-ink); }
+  .auth-main { padding: 1.125rem max(1rem, env(safe-area-inset-right, 0rem)) max(1rem, env(safe-area-inset-bottom, 0rem)) max(1rem, env(safe-area-inset-left, 0rem)); color: var(--month-ink); }
   .auth-preview, .auth-highlights, .auth-kicker { display: none; }
   .auth-content { margin-block: 1.25rem; }
-  .auth-content h1 { color: var(--phone-ink); font-family: var(--font-ui); font-size: clamp(1.625rem, 7vw, 2.25rem); }
+  .auth-content h1 { color: var(--month-ink); font-family: var(--font-ui); font-size: clamp(1.625rem, 7vw, 2.25rem); }
   .auth-form { margin-block-start: 1.25rem; gap: .75rem; }
-  .auth-form label, .auth-shell .auth-switch .text-button { color: var(--phone-ink); }
-  .auth-lead, .auth-switch { color: var(--phone-muted); }
-  .auth-form input { background: var(--phone-panel); border-color: var(--phone-line); color: var(--phone-ink); }
-  .auth-form input::placeholder { color: var(--phone-muted); }
+  .auth-form label, .auth-shell .auth-switch .text-button { color: var(--month-ink); }
+  .auth-lead, .auth-switch { color: var(--month-muted); }
+  .auth-form input { background: var(--month-panel); border-color: var(--month-line); color: var(--month-ink); }
+  .auth-form input::placeholder { color: var(--month-muted); }
   :is(.auth-shell, .workspace, dialog) :is(input:not([type="checkbox"]), select, textarea) { max-inline-size: 100%; font-size: 1rem; }
   .settings-grid { min-inline-size: 0; }
   .team-filter > select, .team-filter > .select-shell { min-inline-size: 0; max-inline-size: 100%; }
 }
 
 @media (max-width: 55rem) and (max-height: 42rem) {
-  .phone-day-event { display: block; white-space: nowrap; }
+  .month-day-event { display: block; white-space: nowrap; }
 }

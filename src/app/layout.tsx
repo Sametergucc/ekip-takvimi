@@ -13,6 +13,7 @@ import "./globals.css";
 import "./calendar.css";
 import "./tear-off.css";
 import "./calendar-mobile.css";
+import "./calendar-month.css";
 
 export const metadata: Metadata = {
   title: "Ekip Takvimi",

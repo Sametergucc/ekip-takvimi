@@ -811,17 +811,6 @@
 .calendar-main > .workspace-message {
   padding: 0.5rem var(--calendar-inset);
 }
-.calendar-month {
-  min-inline-size: 0;
-  overflow: auto;
-  padding: var(--calendar-inset);
-  background: var(--paper);
-  flex: 1;
-}
-.calendar-month > .month-agenda {
-  margin-block-start: 1.25rem;
-}
-
 .planning-sidebar {
   display: flex;
   flex-direction: column;
@@ -837,10 +826,6 @@
 .planner-section + .planner-section {
   border-block-start: 1px solid var(--rule);
 }
-.month-agenda {
-  padding: 1.125rem 1.25rem;
-}
-
 .agenda-header {
   display: flex;
   align-items: flex-start;

@@ -12,9 +12,9 @@ import type { CalendarEvent, Team, View } from "@/lib/contracts";
 import { dateOf, todayIn } from "@/lib/dates";
 import { client, errorText } from "@/lib/client/api";
 import { CalendarGrid, eventsOnDay } from "./calendar-grid";
-import { EventRows, MobileAgenda, PlannerSidebar, RecordsStatus, eventDate, useRecords } from "./calendar-planner";
+import { MobileAgenda, PlannerSidebar, RecordsStatus, eventDate, useRecords } from "./calendar-planner";
 import { EventEditor } from "./event-editor";
-import { PhoneMonth, monthWindow } from "./phone-month";
+import { MonthCalendar, monthWindow } from "./month-calendar";
 import { PinnedCalendar } from "./pinned-calendar";
 import { LiveClockPill } from "./ui/live-clock-pill";
 
@@ -23,7 +23,6 @@ type Editor = { date: Temporal.PlainDate; hour?: number; item?: CalendarEvent; t
 
 const rangeFormat = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const periodDays = { day: 1, workweek: 5, week: 7 } as const;
-const dayFormat = { day: "numeric", month: "long", weekday: "long" } as const;
 
 function dateRangeLabel(start: Temporal.PlainDate, end: Temporal.PlainDate) {
   return rangeFormat.formatRange(start.toZonedDateTime("UTC").epochMilliseconds, end.toZonedDateTime("UTC").epochMilliseconds);
@@ -94,15 +93,10 @@ export function Calendar({
   const phone = useMediaQuery("(max-width: 55rem)");
   const [todayKey, setTodayKey] = useState(() => todayIn(timeZone).toString());
   const [selectedDate, setSelectedDate] = useState(() => dateOf(externalDate ?? todayKey));
-  const [paperStart, setPaperStart] = useState(() => ({ date: selectedDate, revision: 0 }));
-  const [period, setPeriod] = useState<Period>(() => {
-    if (typeof window !== "undefined" && window.matchMedia("(max-width: 55rem)").matches) return "month";
-    return selectedDate.dayOfWeek > 5 ? "week" : "workweek";
-  });
+  const [period, setPeriod] = useState<Period>("month");
   const [plannerOpen, setPlannerOpen] = useState(true);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [mobileTimeline, setMobileTimeline] = useState(false);
-  const phoneMonth = phone && period === "month";
   const showMobileAgenda = phone && (period !== "day" || !mobileTimeline);
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -110,30 +104,22 @@ export function Calendar({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const selectDay = useCallback((date: string) => {
-    const parsed = dateOf(date);
-    setSelectedDate((selected) => selected.toString() === date ? selected : parsed);
-    onDateChange?.(parsed);
-  }, [onDateChange]);
-
   useEffect(() => {
     if (!externalDate || externalDate === selectedDate.toString()) return;
     const nextDate = dateOf(externalDate);
     setSelectedDate(nextDate);
     setRevealId(undefined);
     if (period === "workweek" && nextDate.dayOfWeek > 5) setPeriod("week");
-    if (period === "month") setPaperStart(({ revision }) => ({ date: nextDate, revision: revision + 1 }));
   }, [externalDate, period, selectedDate]);
 
   const today = dateOf(todayKey);
   const todayEnd = today.add({ days: 1 }).toString();
-  const month = selectedDate.with({ day: 1 });
   const weekStart = selectedDate.subtract({ days: selectedDate.dayOfWeek - 1 });
   const start = period === "day" ? selectedDate : weekStart;
   const days = period === "month" ? [] : Array.from({ length: periodDays[period] }, (_, index) => start.add({ days: index }));
-  const mobileWindow = phoneMonth ? monthWindow(month) : null;
-  const from = (mobileWindow?.start ?? (period === "month" ? month : start)).toString();
-  const to = (mobileWindow?.end ?? (period === "month" ? month.add({ months: 1 }) : start.add({ days: days.length }))).toString();
+  const monthBounds = period === "month" ? monthWindow(selectedDate) : null;
+  const from = (monthBounds?.start ?? start).toString();
+  const to = (monthBounds?.end ?? start.add({ days: days.length })).toString();
   const queryTeam = view === "team" ? teamId : undefined;
 
   const loadEvents = useCallback((signal: AbortSignal) => client.events({
@@ -148,12 +134,10 @@ export function Calendar({
   const term = search.trim().toLocaleLowerCase("tr-TR");
   const events = calendar.current?.events;
   const visibleEvents = useMemo(() => (events ?? []).filter((event) => matchesSearch(event, term)), [events, term]);
-  const monthCounts = period === "month" && !phoneMonth ? countMonth(visibleEvents, month, timeZone) : {};
   const sortedDay = useCallback((events: CalendarEvent[], day: Temporal.PlainDate) => eventsOnDay(events, day, timeZone)
     .sort((a, b) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.starts_at ?? "") - Date.parse(b.starts_at ?? "") || a.title.localeCompare(b.title, "tr")), [timeZone]);
   const visibleOn = useCallback((day: Temporal.PlainDate) => sortedDay(visibleEvents, day), [sortedDay, visibleEvents]);
   const todayTasks = sortedDay(checklist.current?.events ?? [], today).filter((event) => event.is_task);
-  const daily = period === "month" ? sortedDay(visibleEvents, selectedDate).filter((event) => !selectedDate.equals(today) || !event.is_task) : [];
   const timeFormat = new Intl.DateTimeFormat("tr-TR", { timeZone, hour: "2-digit", minute: "2-digit" });
   const clock = (event: CalendarEvent) => event.starts_at && event.ends_at
     ? `${timeFormat.format(new Date(event.starts_at))}–${timeFormat.format(new Date(event.ends_at))}` : "Tüm gün";
@@ -167,7 +151,6 @@ export function Calendar({
     setSelectedDate(date);
     onDateChange?.(date);
     setPeriod(next);
-    if (next === "month") setPaperStart(({ revision }) => ({ date, revision: revision + 1 }));
   }, [onDateChange, period]);
 
   const move = useCallback((direction: -1 | 1) => {
@@ -182,7 +165,7 @@ export function Calendar({
     function onKeyDown(event: KeyboardEvent) {
       if (editor || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (target && (target.closest("dialog, input, textarea, select") || target.isContentEditable)) return;
       if (event.key === "t" || event.key === "T") {
         setRevealId(undefined);
         navigate(today, period === "workweek" && today.dayOfWeek > 5 ? "week" : period);
@@ -297,11 +280,11 @@ export function Calendar({
       onPlan={(item) => { close?.(); openEditor({ date: today, item, queue: true }); }} />;
   }
 
-  if (phoneMonth) return <>
-    <PhoneMonth selected={selectedDate} today={today} calendarName={calendarName} search={search}
+  if (period === "month") return <>
+    <MonthCalendar phone={phone} selected={selectedDate} today={today} calendarName={calendarName} search={search}
       loading={!calendar.current} error={error || calendar.current?.error} notice={notice}
       eventsOn={visibleOn} rowActions={rowProps}
-      controls={<>{scopeControl}{periodControl}</>} navigation={mobileNavigation} planning={planner}
+      scopeControl={scopeControl} periodControl={periodControl} navigation={mobileNavigation} planning={planner}
       onSearch={onSearch} onSelect={(date) => navigate(date)} onAdd={add} onRetry={() => { setError(""); refresh(); }} />
     {editorDialog}
   </>;
@@ -333,11 +316,7 @@ export function Calendar({
             />
             <Button label="Sonraki dönem" size="sm" variant="ghost" isIconOnly icon={<ChevronRight size={16} aria-hidden="true" />} onClick={() => move(1)} />
           </span>
-          <h2 aria-live="polite">
-            {period === "month"
-              ? month.toLocaleString("tr-TR", { month: "long", year: "numeric" })
-              : dateRangeLabel(start, days[days.length - 1])}
-          </h2>
+          <h2 aria-live="polite">{dateRangeLabel(start, days[days.length - 1])}</h2>
         </section>
 
         <section className="calendar-display-controls" aria-label="Görünüm seçenekleri">
@@ -373,59 +352,33 @@ export function Calendar({
             </p>
           ) : null}
 
-          {period === "month" ? (
-            <section className="calendar-month">
-              <PinnedCalendar
-                key={paperStart.revision}
-                today={today}
-                initialDate={paperStart.date}
-                eventCounts={monthCounts}
-                onDayChange={selectDay}
-              />
-              <section className="panel month-agenda" aria-labelledby="agenda-date">
-                <header className="agenda-header planner-panel-head">
-                  <h2 id="agenda-date">{selectedDate.toLocaleString("tr-TR", dayFormat)}</h2>
-                  <button type="button" className="chip-button" onClick={() => add(selectedDate)}>
-                    <Plus size={14} aria-hidden="true" />Bu güne etkinlik ekle
-                  </button>
-                </header>
-                <EventRows events={daily} {...rowProps} />
-                {calendar.current && !calendar.current.error && !daily.length ? (
-                  <p className="muted planning-empty">Bu gün için etkinlik yok.</p>
-                ) : null}
-              </section>
+          {period === "day" ? (
+            <section className="mobile-agenda-toolbar">
+              <h3>Ajanda</h3>
+              <button type="button" className="text-button" onClick={() => setMobileTimeline((shown) => !shown)}>
+                {mobileTimeline ? "Liste görünümü" : "Saat çizelgesi"}
+              </button>
             </section>
-          ) : (
-            <>
-              {period === "day" ? (
-                <section className="mobile-agenda-toolbar">
-                  <h3>Ajanda</h3>
-                  <button type="button" className="text-button" onClick={() => setMobileTimeline((shown) => !shown)}>
-                    {mobileTimeline ? "Liste görünümü" : "Saat çizelgesi"}
-                  </button>
-                </section>
-              ) : null}
-              {showMobileAgenda && calendar.current && !calendar.current.error ? (
-                <MobileAgenda
-                  days={days}
-                  today={today}
-                  rowProps={rowProps}
-                  revealId={revealId}
-                  eventsOn={(day) => sortedDay(visibleEvents, day).filter((event) => !day.equals(today) || !event.is_task)}
-                  onDay={(date) => { setMobileTimeline(false); navigate(date, "day"); }}
-                />
-              ) : null}
-              {!showMobileAgenda ? <CalendarGrid
-                days={days}
-                today={today}
-                events={visibleEvents}
-                timeZone={timeZone}
-                revealId={revealId}
-                onOpen={edit}
-                onCreate={add}
-              /> : null}
-            </>
-          )}
+          ) : null}
+          {showMobileAgenda && calendar.current && !calendar.current.error ? (
+            <MobileAgenda
+              days={days}
+              today={today}
+              rowProps={rowProps}
+              revealId={revealId}
+              eventsOn={(day) => sortedDay(visibleEvents, day).filter((event) => !day.equals(today) || !event.is_task)}
+              onDay={(date) => { setMobileTimeline(false); navigate(date, "day"); }}
+            />
+          ) : null}
+          {!showMobileAgenda ? <CalendarGrid
+            days={days}
+            today={today}
+            events={visibleEvents}
+            timeZone={timeZone}
+            revealId={revealId}
+            onOpen={edit}
+            onCreate={add}
+          /> : null}
         </section>
 
         {planner()}
