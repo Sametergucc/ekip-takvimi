@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -12,8 +12,9 @@ import type { CalendarEvent, Team, View } from "@/lib/contracts";
 import { dateOf, todayIn } from "@/lib/dates";
 import { client, errorText } from "@/lib/client/api";
 import { CalendarGrid, eventsOnDay } from "./calendar-grid";
-import { CompactMonth, EventRows, MobileAgenda, PlannerSidebar, RecordsStatus, eventDate, useRecords } from "./calendar-planner";
+import { EventRows, MobileAgenda, PlannerSidebar, RecordsStatus, eventDate, useRecords } from "./calendar-planner";
 import { EventEditor } from "./event-editor";
+import { PhoneMonth, monthWindow } from "./phone-month";
 import { PinnedCalendar } from "./pinned-calendar";
 import { LiveClockPill } from "./ui/live-clock-pill";
 
@@ -75,6 +76,8 @@ export function Calendar({
   onDateChange,
   scopeControl,
   onReveal,
+  onSearch,
+  mobileNavigation,
 }: {
   teams: Team[];
   timeZone: string;
@@ -85,18 +88,21 @@ export function Calendar({
   onDateChange?: (date: Temporal.PlainDate) => void;
   scopeControl: ReactNode;
   onReveal: (filters: { scope: boolean; search: boolean }) => void;
+  onSearch: (text: string) => void;
+  mobileNavigation: (close: () => void) => ReactNode;
 }) {
   const phone = useMediaQuery("(max-width: 55rem)");
   const [todayKey, setTodayKey] = useState(() => todayIn(timeZone).toString());
   const [selectedDate, setSelectedDate] = useState(() => dateOf(externalDate ?? todayKey));
   const [paperStart, setPaperStart] = useState(() => ({ date: selectedDate, revision: 0 }));
   const [period, setPeriod] = useState<Period>(() => {
-    if (typeof window !== "undefined" && window.matchMedia("(max-width: 55rem)").matches) return "day";
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 55rem)").matches) return "month";
     return selectedDate.dayOfWeek > 5 ? "week" : "workweek";
   });
   const [plannerOpen, setPlannerOpen] = useState(true);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [mobileTimeline, setMobileTimeline] = useState(false);
+  const phoneMonth = phone && period === "month";
   const showMobileAgenda = phone && (period !== "day" || !mobileTimeline);
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -125,8 +131,9 @@ export function Calendar({
   const weekStart = selectedDate.subtract({ days: selectedDate.dayOfWeek - 1 });
   const start = period === "day" ? selectedDate : weekStart;
   const days = period === "month" ? [] : Array.from({ length: periodDays[period] }, (_, index) => start.add({ days: index }));
-  const from = (period === "month" ? month : start).toString();
-  const to = (period === "month" ? month.add({ months: 1 }) : start.add({ days: days.length })).toString();
+  const mobileWindow = phoneMonth ? monthWindow(month) : null;
+  const from = (mobileWindow?.start ?? (period === "month" ? month : start)).toString();
+  const to = (mobileWindow?.end ?? (period === "month" ? month.add({ months: 1 }) : start.add({ days: days.length }))).toString();
   const queryTeam = view === "team" ? teamId : undefined;
 
   const loadEvents = useCallback((signal: AbortSignal) => client.events({
@@ -139,10 +146,12 @@ export function Calendar({
   const queue = useRecords(String(revision), client.queue).current;
 
   const term = search.trim().toLocaleLowerCase("tr-TR");
-  const visibleEvents = (calendar.current?.events ?? []).filter((event) => matchesSearch(event, term));
-  const monthCounts = period === "month" ? countMonth(visibleEvents, month, timeZone) : {};
-  const sortedDay = (events: CalendarEvent[], day: Temporal.PlainDate) => eventsOnDay(events, day, timeZone)
-    .sort((a, b) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.starts_at ?? "") - Date.parse(b.starts_at ?? "") || a.title.localeCompare(b.title, "tr"));
+  const events = calendar.current?.events;
+  const visibleEvents = useMemo(() => (events ?? []).filter((event) => matchesSearch(event, term)), [events, term]);
+  const monthCounts = period === "month" && !phoneMonth ? countMonth(visibleEvents, month, timeZone) : {};
+  const sortedDay = useCallback((events: CalendarEvent[], day: Temporal.PlainDate) => eventsOnDay(events, day, timeZone)
+    .sort((a, b) => Number(b.all_day) - Number(a.all_day) || Date.parse(a.starts_at ?? "") - Date.parse(b.starts_at ?? "") || a.title.localeCompare(b.title, "tr")), [timeZone]);
+  const visibleOn = useCallback((day: Temporal.PlainDate) => sortedDay(visibleEvents, day), [sortedDay, visibleEvents]);
   const todayTasks = sortedDay(checklist.current?.events ?? [], today).filter((event) => event.is_task);
   const daily = period === "month" ? sortedDay(visibleEvents, selectedDate).filter((event) => !selectedDate.equals(today) || !event.is_task) : [];
   const timeFormat = new Intl.DateTimeFormat("tr-TR", { timeZone, hour: "2-digit", minute: "2-digit" });
@@ -250,6 +259,53 @@ export function Calendar({
   const scopeBadgeVariant = view === "personal" ? "purple" : view === "team" ? "teal" : "neutral";
   const pendingCount = todayTasks.filter((t) => !(pending.get(t.id) ?? Boolean(t.completed_at))).length + (queue?.events.length ?? 0);
 
+  const periodControl = <span className="select-shell">
+    <select aria-label="Takvim görünümü" value={period} onChange={(event) => {
+      setRevealId(undefined);
+      const next = event.target.value as Period;
+      navigate(next === "workweek" && selectedDate.dayOfWeek > 5 ? weekStart : selectedDate, next);
+    }}>
+      <option value="workweek">İş haftası</option>
+      <option value="week">Hafta</option>
+      <option value="day">Gün</option>
+      <option value="month">Ay</option>
+    </select>
+    <ChevronDown className="select-chevron" size={14} aria-hidden="true" />
+  </span>;
+
+  const editorDialog = editor && <EventEditor
+    key={editor.item ? editor.item.id + "-" + editor.item.version : "new"}
+    event={editor.item}
+    teams={teams}
+    personal={view === "personal" && !editor.task && !editor.queue}
+    teamId={queryTeam ?? (view === "team" ? teams[0]?.id : undefined)}
+    timeZone={timeZone}
+    initialDate={editor.date.toString()}
+    initialHour={editor.hour}
+    initialQueue={editor.queue}
+    initialTask={editor.task}
+    onClose={() => setEditor(null)}
+    onSaved={saved}
+    onReload={(item) => { setEditor({ ...editor, item }); refresh(); }}
+  />;
+
+  function planner(close?: () => void) {
+    return <PlannerSidebar today={checklist.current} tasks={todayTasks} queue={queue}
+      rowProps={{ ...rowProps, onEdit: (event) => { close?.(); edit(event); } }} onRetry={refresh}
+      onAddTask={() => { close?.(); openEditor({ date: today, task: true }); }}
+      onAddPlan={() => { close?.(); openEditor({ date: today, queue: true }); }}
+      onPlan={(item) => { close?.(); openEditor({ date: today, item, queue: true }); }} />;
+  }
+
+  if (phoneMonth) return <>
+    <PhoneMonth selected={selectedDate} today={today} calendarName={calendarName} search={search}
+      loading={!calendar.current} error={error || calendar.current?.error} notice={notice}
+      eventsOn={visibleOn} rowActions={rowProps}
+      controls={<>{scopeControl}{periodControl}</>} navigation={mobileNavigation} planning={planner}
+      onSearch={onSearch} onSelect={(date) => navigate(date)} onAdd={add} onRetry={() => { setError(""); refresh(); }} />
+    {editorDialog}
+  </>;
+
   return (
     <section className="calendar-screen" aria-labelledby="calendar-title">
       <header className="calendar-heading">
@@ -287,23 +343,7 @@ export function Calendar({
         <section className="calendar-display-controls" aria-label="Görünüm seçenekleri">
           {scopeControl}
           <LiveClockPill timeZone={timeZone} />
-          <span className="select-shell">
-            <select
-              aria-label="Takvim görünümü"
-              value={period}
-              onChange={(event) => {
-                setRevealId(undefined);
-                const next = event.target.value as Period;
-                navigate(next === "workweek" && selectedDate.dayOfWeek > 5 ? weekStart : selectedDate, next);
-              }}
-            >
-              <option value="workweek">İş haftası</option>
-              <option value="week">Hafta</option>
-              <option value="day">Gün</option>
-              <option value="month">Ay</option>
-            </select>
-            <ChevronDown className="select-chevron" size={14} aria-hidden="true" />
-          </span>
+          {periodControl}
           <Tooltip content={plannerOpen ? "Planlayıcıyı gizle" : "Planlayıcıyı aç"}>
             <button
               type="button"
@@ -319,23 +359,7 @@ export function Calendar({
         </section>
       </section>
 
-      {editor && (
-        <EventEditor
-          key={editor.item ? editor.item.id + "-" + editor.item.version : "new"}
-          event={editor.item}
-          teams={teams}
-          personal={view === "personal" && !editor.task && !editor.queue}
-          teamId={queryTeam ?? (view === "team" ? teams[0]?.id : undefined)}
-          timeZone={timeZone}
-          initialDate={editor.date.toString()}
-          initialHour={editor.hour}
-          initialQueue={editor.queue}
-          initialTask={editor.task}
-          onClose={() => setEditor(null)}
-          onSaved={saved}
-          onReload={(item) => { setEditor({ ...editor, item }); refresh(); }}
-        />
-      )}
+      {editorDialog}
 
       {error ? <p className="calendar-feedback error" role="alert">{error}</p> : null}
       {notice ? <p className="calendar-feedback success" role="status">{notice}</p> : null}
@@ -351,13 +375,13 @@ export function Calendar({
 
           {period === "month" ? (
             <section className="calendar-month">
-              {phone ? <CompactMonth month={month} selected={selectedDate} today={today} counts={monthCounts} onSelect={(date) => navigate(date)} /> : <PinnedCalendar
+              <PinnedCalendar
                 key={paperStart.revision}
                 today={today}
                 initialDate={paperStart.date}
                 eventCounts={monthCounts}
                 onDayChange={selectDay}
-              />}
+              />
               <section className="panel month-agenda" aria-labelledby="agenda-date">
                 <header className="agenda-header planner-panel-head">
                   <h2 id="agenda-date">{selectedDate.toLocaleString("tr-TR", dayFormat)}</h2>
@@ -404,16 +428,7 @@ export function Calendar({
           )}
         </section>
 
-        <PlannerSidebar
-          today={checklist.current}
-          tasks={todayTasks}
-          queue={queue}
-          rowProps={rowProps}
-          onRetry={refresh}
-          onAddTask={() => openEditor({ date: today, task: true })}
-          onAddPlan={() => openEditor({ date: today, queue: true })}
-          onPlan={(item) => openEditor({ date: today, item, queue: true })}
-        />
+        {planner()}
       </section>
     </section>
   );

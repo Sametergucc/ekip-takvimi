@@ -280,6 +280,13 @@ export function Workspace() {
             search={search}
             externalDate={focusDate}
             onDateChange={rememberDate}
+            onSearch={setSearch}
+            mobileNavigation={(close) => <nav className="phone-sheet-navigation" aria-label="Mobil gezinme">
+              {mobileNavigation.map(({ id, label, Icon }) => <button key={id} type="button"
+                aria-current={panel === id ? "page" : undefined} onClick={() => { close(); goTo(id); }}>
+                <Icon size={18} aria-hidden="true" />{label}
+              </button>)}
+            </nav>}
             scopeControl={
               <span className="select-shell calendar-mobile-scope-shell">
                 <select

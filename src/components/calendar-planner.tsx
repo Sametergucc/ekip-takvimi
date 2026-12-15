@@ -12,7 +12,7 @@ import { calendarColor } from "./calendar-grid";
 
 export type Result = { key: string; events: CalendarEvent[]; error: string };
 
-const COMPACT_WEEKDAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] as const;
+
 
 export function useRecords(key: string, load: (signal: AbortSignal) => Promise<CalendarEvent[]>) {
   const [result, setResult] = useState<Result>();
@@ -40,60 +40,6 @@ export function entryScope(event: CalendarEvent) {
 export function eventDate(event: CalendarEvent, timeZone: string) {
   if (event.all_day) return dateOf(event.start_date);
   return event.starts_at ? instantOf(event.starts_at).toZonedDateTimeISO(timeZone).toPlainDate() : null;
-}
-
-export function CompactMonth({ month, selected, today, counts, onSelect }: {
-  month: Temporal.PlainDate;
-  selected: Temporal.PlainDate;
-  today: Temporal.PlainDate;
-  counts: Readonly<Record<string, number>>;
-  onSelect: (date: Temporal.PlainDate) => void;
-}) {
-  const first = month.with({ day: 1 });
-  const start = first.subtract({ days: first.dayOfWeek - 1 });
-  const weeks = Array.from({ length: 6 }, (_, week) =>
-    Array.from({ length: 7 }, (_, day) => start.add({ days: week * 7 + day })),
-  );
-
-  return (
-    <section className="compact-month" aria-label="Aylık takvim">
-      <table>
-        <thead>
-          <tr>
-            {COMPACT_WEEKDAYS.map((day) => (
-              <th key={day} scope="col">{day}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {weeks.map((week) => (
-            <tr key={week[0].toString()}>
-              {week.map((date) => {
-                const key = date.toString();
-                const count = counts[key] ?? 0;
-                const outside = date.month !== month.month;
-                return (
-                  <td key={key}>
-                    <button
-                      type="button"
-                      data-outside={outside ? "true" : undefined}
-                      aria-current={date.equals(today) ? "date" : undefined}
-                      aria-pressed={date.equals(selected)}
-                      aria-label={date.toLocaleString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}
-                      onClick={() => onSelect(date)}
-                    >
-                      <span>{date.day}</span>
-                      {count > 0 ? <span className="compact-day-count" aria-hidden="true">{count}</span> : null}
-                    </button>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
 }
 
 export function EventRows({ events, clock, pending, onEdit, onToggle }: {

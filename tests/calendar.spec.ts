@@ -78,8 +78,8 @@ test("Farklı tarihe eklenen saatli etkinlik kayıttan sonra görünür", async 
   await expect(saved).toBeInViewport();
 });
 
-test("Telefonda alt menü, arama ve takvim görünümleri taşmadan çalışır", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 });
+test("Telefon ay takviminde açılır ve günün ajandası ile menü taşmadan çalışır", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 });
   await register(page.request, createEmail("mobil"));
   const day = Temporal.Now.plainDateISO("Europe/Istanbul");
   await event(page.request, {
@@ -88,30 +88,47 @@ test("Telefonda alt menü, arama ve takvim görünümleri taşmadan çalışır"
   });
   await page.goto("/");
 
-  const navigation = page.getByRole("navigation", { name: "Mobil gezinme" });
-  await expect(navigation.getByRole("button", { name: "Takvimim" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("region", { name: "Günün ajandası" }).getByText("Mobil toplantı")).toBeVisible();
+  const month = page.getByRole("region", { name: "Aylık takvim" });
+  await expect(month).toBeInViewport();
+  const today = month.getByRole("button", { pressed: true });
+  await expect(today).toHaveAttribute("aria-current", "date");
+  await expect(today).toContainText("Mobil toplantı");
+  await today.click();
+  const agenda = page.getByRole("region", { name: "Günün ajandası" });
+  await expect(agenda.getByText("Mobil toplantı")).toBeVisible();
+  await page.getByRole("button", { name: "Bu güne etkinlik ekle" }).click();
+  await expect(page.getByLabel("Başlangıç", { exact: true })).toHaveValue(new RegExp(`^${day}T09:00`));
+  await page.getByRole("button", { name: "Kapat", exact: true }).last().click();
   await page.getByRole("button", { name: "Etkinlik ara", exact: true }).click();
   const search = page.getByRole("searchbox", { name: "Görünümde etkinlik ara" });
   await expect(search).toBeFocused();
   await search.fill("eşleşmeyen kayıt");
-  await expect(page.getByText("Bu görünümde aramana uyan etkinlik yok.")).toBeVisible();
+  await expect(page.getByText("Eşleşen etkinlik yok")).toBeVisible();
   await search.press("Escape");
   await expect(search).toBeHidden();
 
+  await page.getByRole("button", { name: "Sonraki ay" }).click();
+  await expect(month.locator('[aria-current="date"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Bugün" }).click();
+  await expect(today).toHaveAttribute("aria-current", "date");
+
+  const menu = page.getByRole("button", { name: "Takvim menüsü" });
+  await menu.click();
+  const navigation = page.getByRole("navigation", { name: "Mobil gezinme" });
+  await expect(navigation.getByRole("button", { name: "Takvimim" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("combobox", { name: "Takvim filtresi" }).selectOption("all");
+  await menu.click();
   const period = page.getByRole("combobox", { name: "Takvim görünümü" });
   await period.selectOption("week");
   await expect(page.getByRole("region", { name: "Haftanın ajandası" }).getByText("Mobil toplantı")).toBeVisible();
   await expect(page.getByRole("region", { name: "Saatli takvim" })).toHaveCount(0);
   await period.selectOption("month");
-  const month = page.getByRole("region", { name: "Aylık takvim" });
   await expect(month).toBeVisible();
-  await expect(month.getByRole("button", { pressed: true })).toHaveAttribute("aria-current", "date");
+  await menu.click();
   await period.selectOption("day");
   await page.getByRole("button", { name: "Saat çizelgesi", exact: true }).click();
   await expect(page.getByRole("region", { name: "Saatli takvim" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expect(navigation).toBeInViewport();
   await navigation.getByRole("button", { name: "Profilim" }).click();
   await expect(page.getByRole("button", { name: "Çıkış yap", exact: true })).toBeVisible();
