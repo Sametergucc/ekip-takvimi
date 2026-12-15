@@ -35,7 +35,7 @@ export function Workspace() {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [teams, setTeams] = useState<Team[]>([]);
   const [panel, setPanel] = useState<Panel>("takvimim");
-  const [scope, setScope] = useState<{ view: View; teamId?: string }>({ view: "personal" });
+  const [scope, setScope] = useState<{ view: View; teamId?: string }>({ view: "all" });
   const [focusDate, setFocusDate] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [mobileSearch, setMobileSearch] = useState(false);
@@ -103,7 +103,7 @@ export function Workspace() {
       setError("");
       setProfile(null);
       setTeams([]);
-      setScope({ view: "personal" });
+      setScope({ view: "all" });
       setFocusDate(null);
       setSearch("");
       goTo("takvimim", true);

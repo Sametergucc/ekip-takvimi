@@ -116,7 +116,9 @@ test("Telefon ay takviminde açılır ve günün ajandası ile menü taşmadan �
   await menu.click();
   const navigation = page.getByRole("navigation", { name: "Mobil gezinme" });
   await expect(navigation.getByRole("button", { name: "Takvimim" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("combobox", { name: "Takvim filtresi" }).selectOption("all");
+  const scope = page.getByRole("combobox", { name: "Takvim filtresi" });
+  await expect(scope).toHaveValue("all");
+  await scope.selectOption("personal");
   await menu.click();
   const period = page.getByRole("combobox", { name: "Takvim görünümü" });
   await period.selectOption("week");
@@ -449,6 +451,7 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await page.getByRole("button", { name: "Hesap oluştur" }).click();
   await expectDarkText(page.getByRole("heading", { name: "Takvimim" }));
   await expectDarkText(page.getByRole("button", { name: "Kişisel", exact: true }));
+  await expect(page.getByRole("button", { name: "Tümü", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Deniz Işık", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Profilim", exact: true }).click();
   await page.reload();
@@ -478,7 +481,7 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await expectDarkText(page.getByRole("button", { name: "Yeni ekip kodu oluştur", exact: true }));
   expect(code).toMatch(/^[0-9A-F]{4}(?:-[0-9A-F]{4}){4}$/);
   await page.getByRole("button", { name: "Takvimim", exact: true }).click();
-  await page.getByRole("button", { name: "Tümü", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Tümü", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Etkinlik ekle", exact: true }).click();
   await page.getByRole("combobox", { name: "Takvim", exact: true }).selectOption({ label: "Tasarım" });
   await page.getByLabel("Başlık").fill("Ekip toplantısı");
@@ -527,7 +530,7 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await expect(teammate.getByRole("heading", { name: "Tasarım" })).toBeVisible();
   await expect(teammate.getByText("Ece Akın", { exact: true }).last()).toBeVisible();
   await teammate.getByRole("button", { name: "Takvimim", exact: true }).click();
-  await teammate.getByRole("button", { name: "Tümü", exact: true }).click();
+  await expect(teammate.getByRole("button", { name: "Tümü", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(teammate.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" })).toBeVisible();
   await expect(teammate.getByRole("button", { name: "Kişisel plan etkinliğini düzenle" })).toHaveCount(0);
   await teammate.close();
