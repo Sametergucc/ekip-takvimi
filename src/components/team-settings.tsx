@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Copy, KeyRound, Plus, UsersRound } from "lucide-react";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { AvatarGroup, AvatarGroupOverflow } from "@astryxdesign/core/AvatarGroup";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Check, ChevronDown, Copy, KeyRound, Plus, RefreshCw, ShieldCheck, UserMinus, UsersRound } from "lucide-react";
 import type { Member, Team } from "@/lib/contracts";
 import { client, errorText } from "@/lib/client/api";
 
@@ -52,45 +56,110 @@ export function TeamSettings({ teams, onChanged }: Props) {
     });
   }
 
-  return <section className="workspace-section settings-grid">
-    <header className="section-title"><h1>Ekibim</h1></header>
-    <section className="stack">
-      <form className="panel stack" onSubmit={create}>
-        <h2>Yeni ekip</h2>
-        <label>Yeni ekip adı<input name="name" required maxLength={120} /></label>
-        <div><button className="primary" disabled={busy}><Plus size={17} aria-hidden="true" />Ekip oluştur</button></div>
-      </form>
-      <form className="panel stack" onSubmit={join}>
-        <h2>Kodla katıl</h2>
-        <label>Ekip kodu<input name="code" required maxLength={64} autoCapitalize="characters" spellCheck={false}
-          value={joinCode} onChange={(event) => setJoinCode(event.target.value)} /></label>
-        <div><button disabled={busy}><KeyRound size={17} aria-hidden="true" />Ekibe katıl</button></div>
-      </form>
+  return (
+    <section className="workspace-section settings-grid">
+      <header className="section-title section-intro">
+        <h1>Ekibim</h1>
+        <p className="muted">Ortak takvimler oluştur, davet koduyla katıl ve müsaitlik paylaşımını yönet.</p>
+      </header>
+
+      <section className="stack">
+        <form className="panel stack" onSubmit={create}>
+          <header className="card-heading">
+            <span className="card-icon"><Plus size={16} aria-hidden="true" /></span>
+            <div>
+              <h2>Yeni ekip</h2>
+              <p className="muted">Paylaşımlı takvim ve davet kodu oluştur.</p>
+            </div>
+          </header>
+          <label>
+            Yeni ekip adı
+            <input name="name" placeholder="Örn. Tasarım Ekibi" required maxLength={120} />
+          </label>
+          <div>
+            <button className="primary" disabled={busy}>
+              <Plus size={16} aria-hidden="true" />Ekip oluştur
+            </button>
+          </div>
+        </form>
+
+        <form className="panel stack" onSubmit={join}>
+          <header className="card-heading">
+            <span className="card-icon"><KeyRound size={16} aria-hidden="true" /></span>
+            <div>
+              <h2>Kodla katıl</h2>
+              <p className="muted">Yöneticinin paylaştığı ekip kodunu gir.</p>
+            </div>
+          </header>
+          <label>
+            Ekip kodu
+            <input
+              name="code"
+              className="code-input"
+              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
+              required
+              maxLength={64}
+              autoCapitalize="characters"
+              spellCheck={false}
+              value={joinCode}
+              onChange={(event) => setJoinCode(event.target.value)}
+            />
+          </label>
+          <div>
+            <button disabled={busy}>
+              <KeyRound size={16} aria-hidden="true" />Ekibe katıl
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="stack">
+        {team ? (
+          <>
+            {teams.length > 1 && (
+              <label className="team-filter">
+                <span>Ekip seç</span>
+                <span className="select-shell select-shell-full">
+                  <select value={team.id} onChange={(event) => setSelected(event.target.value)}>
+                    {teams.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                  <ChevronDown className="select-chevron" size={14} aria-hidden="true" />
+                </span>
+              </label>
+            )}
+            <TeamMembers
+              key={team.id}
+              team={team}
+              code={issued?.teamId === team.id ? issued.code : undefined}
+              onChanged={onChanged}
+              onCodeChanged={(code) => setIssued(code ? { teamId: team.id, code } : undefined)}
+            />
+          </>
+        ) : (
+          <section className="panel team-empty">
+            <span className="team-empty-badge" aria-hidden="true">
+              <UsersRound size={24} />
+            </span>
+            <h2>Henüz ekibin yok</h2>
+            <p className="muted">Soldaki karttan yeni bir ekip oluşturabilir veya yöneticinin paylaştığı kodla mevcut bir ekibe katılabilirsin.</p>
+          </section>
+        )}
+      </section>
+
+      {error ? <p role="alert" className="workspace-message error">{error}</p> : null}
     </section>
-    <section className="stack">
-    {team ? <>
-      {teams.length > 1 && <label className="team-filter">Ekip seç
-        <select value={team.id} onChange={(event) => setSelected(event.target.value)}>
-          {teams.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-      </label>}
-      <TeamMembers
-        key={team.id} team={team} code={issued?.teamId === team.id ? issued.code : undefined}
-        onCodeChanged={(code) => setIssued(code ? { teamId: team.id, code } : undefined)}
-      />
-    </> : <section className="panel team-empty"><UsersRound aria-hidden="true" size={26} /><h2>Henüz ekibin yok</h2><p className="muted">Bir ekip oluştur ya da yöneticinin paylaştığı kodla katıl.</p></section>}
-    </section>
-    {error ? <p role="alert" className="error">{error}</p> : null}
-  </section>;
+  );
 }
 
-function TeamMembers({ team, code, onCodeChanged }: {
+function TeamMembers({ team, code, onChanged, onCodeChanged }: {
   team: Team;
   code?: string;
+  onChanged: () => Promise<void>;
   onCodeChanged: (code?: string) => void;
 }) {
   const [members, setMembers] = useState<Member[]>();
   const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const admin = team.role === "admin";
@@ -123,6 +192,7 @@ function TeamMembers({ team, code, onCodeChanged }: {
     if (!window.confirm("Yeni kod oluşturulsun mu? Önceki kod geçersiz olur.")) return;
     void change(async () => {
       const next = await client.rotateCode(team.id);
+      setCopied(false);
       onCodeChanged(next.code);
     });
   }
@@ -141,32 +211,111 @@ function TeamMembers({ team, code, onCodeChanged }: {
     if (!shareCode) return;
     try {
       await navigator.clipboard.writeText(shareCode);
+      setCopied(true);
       setNotice("Ekip kodu kopyalandı.");
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setNotice("Ekip kodunu yukarıdaki alandan seçip kopyalayabilirsin.");
     }
   }
 
-  return <section className="panel stack">
-    <header><h2>{team.name}</h2><p className="muted">Ekip üyeleri</p></header>
-    {!members && !error ? <p role="status">Üyeler yükleniyor…</p> : null}
-    <ul className="members">
-      {members?.map((member) => <li className="row between" key={member.user_id}>
-        <span className="member-info">
-          <strong>{[member.first_name, member.last_name].filter(Boolean).join(" ") || member.email}</strong>
-          <small>{member.role === "admin" ? "Yönetici" : "Üye"}</small>
-        </span>
-        {admin && member.role === "member" ? <button disabled={busy} onClick={() => remove(member)}>Üyeyi çıkar</button> : null}
-      </li>)}
-    </ul>
-    {admin ? <>
-      {shareCode ? <label>Paylaşılacak ekip kodu<input readOnly value={shareCode} onFocus={(event) => event.target.select()} /></label> : null}
-      <p className="row">
-        {shareCode ? <button onClick={copy}><Copy size={16} aria-hidden="true" />Kodu kopyala</button> : null}
-        <button disabled={busy} onClick={rotateCode}>Yeni ekip kodu oluştur</button>
-      </p>
-    </> : null}
-    {notice ? <p role="status">{notice}</p> : null}
-    {error ? <p role="alert" className="error">{error}</p> : null}
-  </section>;
+  const displayName = (member: Member) =>
+    [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email;
+
+  return (
+    <section className="panel stack team-detail-card">
+      <header className="team-detail-header">
+        <div>
+          <h2>{team.name}</h2>
+          <p className="muted">
+            {members ? `${members.length} ekip üyesi` : "Ekip üyeleri"}
+          </p>
+        </div>
+        {members && members.length > 0 ? (
+          <AvatarGroup size="sm">
+            {members.slice(0, 4).map((member) => (
+              <Avatar key={member.user_id} name={displayName(member)} tooltip={false} />
+            ))}
+            {members.length > 4 ? <AvatarGroupOverflow count={members.length - 4} /> : null}
+          </AvatarGroup>
+        ) : null}
+      </header>
+
+      <section className="availability-box" aria-label="Planlama müsaitliği">
+        <Switch
+          label="Müsaitliğimi bu ekiple paylaş"
+          description="Saat önerilerinde uygun kişi sayısı görünür. Kişisel etkinlik ayrıntıların gizli kalır."
+          value={team.share_availability}
+          isDisabled={busy}
+          onChange={(share) => {
+            void change(async () => {
+              await client.shareAvailability(team.id, share);
+              await onChanged();
+            });
+          }}
+        />
+      </section>
+
+      {!members && !error ? <p role="status" className="muted">Üyeler yükleniyor…</p> : null}
+
+      <ul className="members">
+        {members?.map((member) => {
+          const fullName = displayName(member);
+          return (
+            <li className="member-row" key={member.user_id}>
+              <span className="member-identity">
+                <Avatar name={fullName} size="sm" tooltip={false} />
+                <span className="member-info">
+                  <strong>{fullName}</strong>
+                  <Badge
+                    variant={member.role === "admin" ? "blue" : "neutral"}
+                    label={member.role === "admin" ? "Yönetici" : "Üye"}
+                  />
+                </span>
+              </span>
+              {admin && member.role === "member" ? (
+                <button className="ghost-button member-remove" disabled={busy} onClick={() => remove(member)}>
+                  <UserMinus size={14} aria-hidden="true" />Üyeyi çıkar
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      {admin ? (
+        <section className="invite-code-box stack">
+          <header className="invite-code-head">
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>Ekip davet kodu</span>
+          </header>
+          {shareCode ? (
+            <label>
+              Paylaşılacak ekip kodu
+              <input
+                className="code-input"
+                readOnly
+                value={shareCode}
+                onFocus={(event) => event.target.select()}
+              />
+            </label>
+          ) : null}
+          <p className="row">
+            {shareCode ? (
+              <button type="button" onClick={copy}>
+                {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                Kodu kopyala
+              </button>
+            ) : null}
+            <button type="button" disabled={busy} onClick={rotateCode}>
+              <RefreshCw size={15} aria-hidden="true" />Yeni ekip kodu oluştur
+            </button>
+          </p>
+        </section>
+      ) : null}
+
+      {notice ? <p role="status" className="workspace-message">{notice}</p> : null}
+      {error ? <p role="alert" className="workspace-message error">{error}</p> : null}
+    </section>
+  );
 }

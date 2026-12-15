@@ -21,6 +21,7 @@ export const timeZone = z.string().max(100)
 
 const date = z.iso.date().refine((text) => !text.startsWith("0000"));
 const instant = z.iso.datetime({ offset: true }).refine((text) => !text.startsWith("0000"));
+const planningMinutes = z.number().int().min(15).max(480).multipleOf(15);
 const fields = {
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(5000).nullish(),
@@ -28,13 +29,18 @@ const fields = {
 };
 
 function eventBody<T extends z.ZodRawShape>(extra: T) {
-  return z.discriminatedUnion("all_day", [
-    z.strictObject({ ...fields, ...extra, all_day: z.literal(true), start_date: date, end_date: date, starts_at: z.null().optional(), ends_at: z.null().optional() }),
-    z.strictObject({ ...fields, ...extra, all_day: z.literal(false), starts_at: instant, ends_at: instant, start_date: z.null().optional(), end_date: z.null().optional() }),
+  return z.union([
+    z.strictObject({ ...fields, ...extra, all_day: z.literal(true), start_date: date, end_date: date,
+      starts_at: z.null().optional(), ends_at: z.null().optional(), planning_minutes: z.null().optional() }),
+    z.strictObject({ ...fields, ...extra, all_day: z.literal(false), starts_at: instant, ends_at: instant,
+      start_date: z.null().optional(), end_date: z.null().optional(), planning_minutes: z.null().optional() }),
+    z.strictObject({ ...fields, ...extra, all_day: z.literal(false), planning_minutes: planningMinutes,
+      starts_at: z.null().optional(), ends_at: z.null().optional(), start_date: z.null().optional(), end_date: z.null().optional() }),
   ]);
 }
 
-function validPeriod(period: { all_day: boolean; start_date?: string | null; end_date?: string | null; starts_at?: string | null; ends_at?: string | null }) {
+function validPeriod(period: { all_day: boolean; start_date?: string | null; end_date?: string | null; starts_at?: string | null; ends_at?: string | null; planning_minutes?: number | null }) {
+  if (period.planning_minutes != null) return true;
   try {
     return period.all_day
       ? Temporal.PlainDate.compare(dateOf(period.start_date!), dateOf(period.end_date!)) < 0
@@ -45,8 +51,9 @@ function validPeriod(period: { all_day: boolean; start_date?: string | null; end
 }
 
 const periodMessage = { message: "Bitiş başlangıçtan sonra olmalı." };
-export const eventCreate = eventBody({ team_id: id.nullish() }).refine(validPeriod, periodMessage);
+export const eventCreate = eventBody({ team_id: id.nullish(), is_task: z.boolean().default(false) }).refine(validPeriod, periodMessage);
 export const eventUpdate = eventBody({ version }).refine(validPeriod, periodMessage);
+export const availabilityQuery = z.strictObject({ from: date, time_zone: timeZone });
 
 export const listQuery = z.strictObject({
   from: date,
@@ -59,13 +66,14 @@ export const listQuery = z.strictObject({
   return days > 0 && days <= 93 && (!team_id || view === "team");
 }, { message: "Tarih aralığını ve ekip filtresini kontrol et." });
 
-export function eventArgs(event: Omit<EventFields, "description" | "location" | "starts_at" | "ends_at" | "start_date" | "end_date"> & {
+export function eventArgs(event: Pick<EventFields, "title"> & {
   description?: string | null;
   location?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
   start_date?: string | null;
   end_date?: string | null;
+  planning_minutes?: number | null;
 }) {
   return {
     p_title: event.title,
@@ -75,5 +83,6 @@ export function eventArgs(event: Omit<EventFields, "description" | "location" | 
     p_ends_at: event.ends_at ?? null,
     p_start_date: event.start_date ?? null,
     p_end_date: event.end_date ?? null,
+    p_planning_minutes: event.planning_minutes ?? null,
   };
 }

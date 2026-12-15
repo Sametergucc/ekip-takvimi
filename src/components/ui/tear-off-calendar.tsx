@@ -22,6 +22,7 @@ export type CalendarNotes = Record<string, CalendarNote>;
 export interface TearOffCalendarProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Month on the first sheet of the pad; defaults to the current month */
   defaultMonth?: Date;
+  defaultDay?: Date;
   /** Overrides "today" (handy for demos and tests) */
   today?: Date;
   /** Controlled notes */
@@ -1068,6 +1069,7 @@ const STUB_SHAPES = [
 
 export function TearOffCalendar({
   defaultMonth,
+  defaultDay,
   today,
   notes: notesProp,
   defaultNotes,
@@ -1098,7 +1100,7 @@ export function TearOffCalendar({
   const [fallers, setFallers] = React.useState<number[]>([]);
   const [torn, setTorn] = React.useState(0);
   const [entering, setEntering] = React.useState<number | null>(null);
-  const [picked, setPicked] = React.useState(todayKey);
+  const [picked, setPicked] = React.useState(() => defaultDay ? keyOfDate(defaultDay) : todayKey);
   const [innerNotes, setInnerNotes] = React.useState<CalendarNotes>(defaultNotes ?? {});
   const notes = notesProp ?? innerNotes;
 

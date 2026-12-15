@@ -7,6 +7,7 @@ import { TearOffCalendar, type CalendarNote, type CalendarNotes } from "./ui/tea
 
 type Props = {
   today: Temporal.PlainDate;
+  initialDate?: Temporal.PlainDate;
   eventCounts: Readonly<Record<string, number>>;
   onDayChange: (day: string) => void;
 };
@@ -18,7 +19,7 @@ function setNote(notes: CalendarNotes, day: string, note: CalendarNote | undefin
   return next;
 }
 
-export function PinnedCalendar({ today, eventCounts, onDayChange }: Props) {
+export function PinnedCalendar({ today, initialDate = today, eventCounts, onDayChange }: Props) {
   const [notes, setNotes] = useState<CalendarNotes | null>(null);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -73,13 +74,14 @@ export function PinnedCalendar({ today, eventCounts, onDayChange }: Props) {
   }
 
   const browserDate = new Date(today.year, today.month - 1, today.day, 12);
+  const initialDay = new Date(initialDate.year, initialDate.month - 1, initialDate.day, 12);
 
   return <section className="paper-calendar" aria-label="Ay yapraklı takvim">
     {error && <p className="workspace-message error" role="alert">{error}
       {!notes && <button type="button" onClick={() => { setError(""); setLoadAttempt((attempt) => attempt + 1); }}>Tekrar dene</button>}
     </p>}
     {notes ? <TearOffCalendar
-      today={browserDate} locale="tr-TR" weekStartsOn={1} accent="var(--accent)"
+      today={browserDate} defaultMonth={initialDay} defaultDay={initialDay} locale="tr-TR" weekStartsOn={1} accent="var(--accent)"
       loadNoteFont={false} notes={notes} onNotesChange={changeNotes}
       onDayChange={onDayChange} eventCounts={eventCounts}
     /> : !error && <p className="panel" role="status">Takvim hazırlanıyor…</p>}

@@ -3,6 +3,7 @@ export type Team = {
   name: string;
   created_at: string;
   role: "admin" | "member";
+  share_availability: boolean;
 };
 
 export type Member = {
@@ -28,8 +29,9 @@ export type EventFields = {
   description: string | null;
   location: string | null;
 } & (
-  | { all_day: true; start_date: string; end_date: string; starts_at: null; ends_at: null }
-  | { all_day: false; start_date: null; end_date: null; starts_at: string; ends_at: string }
+  | { all_day: true; start_date: string; end_date: string; starts_at: null; ends_at: null; planning_minutes?: null }
+  | { all_day: false; start_date: null; end_date: null; starts_at: string; ends_at: string; planning_minutes?: null }
+  | { all_day: false; start_date: null; end_date: null; starts_at: null; ends_at: null; planning_minutes: number }
 );
 
 export type CalendarEvent = EventFields & {
@@ -42,6 +44,11 @@ export type CalendarEvent = EventFields & {
   created_at: string;
   updated_at: string;
   version: number;
+  is_task: boolean;
+  completed_at: string | null;
 };
+
+export type Slot = { starts_at: string; ends_at: string; available: number };
+export type Availability = { total: number; checked: number; slots: Slot[] };
 
 export type TeamCode = { code: string };

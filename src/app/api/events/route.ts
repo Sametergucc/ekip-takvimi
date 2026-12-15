@@ -23,7 +23,9 @@ export function GET(request: Request) {
 export function POST(request: Request) {
   return withUser(request, async (db) => {
     const input = await body(request, eventCreate);
-    const event = dbData(await db.rpc("calendar_create_event", { ...eventArgs(input), p_team: input.team_id ?? null }));
+    const event = dbData(await db.rpc("calendar_create_event", {
+      ...eventArgs(input), p_team: input.team_id ?? null, p_is_task: input.is_task,
+    }));
     return json(event, 201);
   });
 }

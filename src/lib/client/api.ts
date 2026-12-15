@@ -1,4 +1,4 @@
-import type { CalendarEvent, EventFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
+import type { Availability, CalendarEvent, EventFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
 import type { CalendarNote, CalendarNotes } from "@/components/ui/tear-off-calendar";
 
 export class RequestFailure extends Error {
@@ -39,6 +39,7 @@ export const client = {
   createTeam: (name: string) => send<Team & TeamCode>("/teams", "POST", { name }),
   members: (id: string, signal?: AbortSignal) => request<Member[]>("/teams/" + id + "/members", { signal }),
   rotateCode: (id: string) => request<TeamCode>("/teams/" + id + "/code", { method: "POST" }),
+  shareAvailability: (id: string, share: boolean) => send<boolean>("/teams/" + id + "/availability", "PATCH", { share }),
   joinTeam: (code: string) => send<{ team_id: string }>("/teams/join", "POST", { code }),
   removeMember: (id: string, user: string) => request<void>("/teams/" + id + "/members/" + user, { method: "DELETE" }),
   notes: (signal?: AbortSignal) => request<CalendarNotes>("/notes", { signal }),
@@ -50,8 +51,14 @@ export const client = {
     return request<CalendarEvent[]>("/events?" + query, { signal });
   },
   event: (id: string) => request<CalendarEvent>("/events/" + id),
-  createEvent: (event: EventFields & { team_id: string | null }) => send<CalendarEvent>("/events", "POST", event),
+  queue: (signal?: AbortSignal) => request<CalendarEvent[]>("/events/queue", { signal }),
+  availability: (id: string, from: string, time_zone: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ from, time_zone });
+    return request<Availability>("/events/" + id + "/availability?" + query, { signal });
+  },
+  createEvent: (event: EventFields & { team_id: string | null; is_task?: boolean }) => send<CalendarEvent>("/events", "POST", event),
   updateEvent: (id: string, event: EventFields & { version: number }) => send<CalendarEvent>("/events/" + id, "PUT", event),
+  completeTask: (id: string, version: number, completed: boolean) => send<CalendarEvent>("/events/" + id, "PATCH", { version, completed }),
   deleteEvent: (id: string, version: number) => send<void>("/events/" + id, "DELETE", { version }),
 };
 

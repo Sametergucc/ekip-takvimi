@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Temporal } from "@js-temporal/polyfill";
-import { UserRound, UsersRound } from "lucide-react";
+import { CheckCircle2, Circle, UserRound, UsersRound } from "lucide-react";
 import type { CalendarEvent } from "@/lib/contracts";
 import { instantOf } from "@/lib/dates";
 
@@ -23,7 +23,7 @@ export function eventsOnDay(events: CalendarEvent[], day: Temporal.PlainDate, ti
   const end = day.add({ days: 1 }).toZonedDateTime(timeZone).toInstant();
   return events.filter((event) => {
     if (event.all_day) return event.start_date <= date && date < event.end_date;
-    return Temporal.Instant.compare(start, end) < 0
+    return event.starts_at && event.ends_at && Temporal.Instant.compare(start, end) < 0
       && Temporal.Instant.compare(instantOf(event.starts_at), end) < 0
       && Temporal.Instant.compare(instantOf(event.ends_at), start) > 0;
   });
@@ -44,7 +44,7 @@ function placeEvents(events: CalendarEvent[], day: Temporal.PlainDate, zone: str
   const dayStart = day.toZonedDateTime(zone).toInstant();
   const dayEnd = day.add({ days: 1 }).toZonedDateTime(zone).toInstant();
   const segments: Placement[] = events.flatMap((event) => {
-    if (event.all_day) return [];
+    if (!event.starts_at || !event.ends_at) return [];
     const starts = instantOf(event.starts_at);
     const ends = instantOf(event.ends_at);
     const start = Temporal.Instant.compare(starts, dayStart) <= 0 ? 0 : wallMinute(starts, zone);
@@ -79,6 +79,7 @@ type Props = {
   timeZone: string;
   onCreate: (day: Temporal.PlainDate, hour: number) => void;
   onOpen: (event: CalendarEvent) => void;
+  revealId?: string;
 };
 
 function EventCard({ event, range, style, short, multiline, onOpen }: {
@@ -90,25 +91,42 @@ function EventCard({ event, range, style, short, multiline, onOpen }: {
   onOpen: Props["onOpen"];
 }) {
   const scope = event.team_id ? event.team_name ?? "Ekip" : "Kişisel";
-  const Icon = event.team_id ? UsersRound : UserRound;
+  const Icon = event.is_task
+    ? (event.completed_at ? CheckCircle2 : Circle)
+    : (event.team_id ? UsersRound : UserRound);
   const description = `${scope} · ${range ?? "Tüm gün"}`;
-  return <button type="button" className="calendar-event" data-calendar-color={calendarColor(event.team_id)}
-    data-timed={range ? "true" : undefined} data-short={short ? "true" : undefined}
-    data-multiline={multiline ? "true" : undefined} style={style}
-    aria-label={event.title + " etkinliğini düzenle"} aria-description={description}
-    title={`${event.title} · ${description}`} onClick={() => onOpen(event)}>
-    <Icon aria-hidden="true" size={14} />
-    <strong>{event.title}</strong>
-    {range && !short && <small>{range}</small>}
-  </button>;
+  return (
+    <button
+      type="button"
+      className="calendar-event"
+      data-calendar-color={calendarColor(event.team_id)}
+      data-event-id={event.id}
+      data-completed={event.completed_at ? true : undefined}
+      data-task={event.is_task ? true : undefined}
+      data-timed={range ? "true" : undefined}
+      data-short={short ? "true" : undefined}
+      data-multiline={multiline ? "true" : undefined}
+      style={style}
+      aria-label={event.title + (event.is_task ? " yapılacağını düzenle" : " etkinliğini düzenle")}
+      aria-description={description}
+      title={`${event.title} · ${description}`}
+      onClick={() => onOpen(event)}
+    >
+      <Icon aria-hidden="true" size={13} />
+      <strong>{event.title}</strong>
+      {range && !short && <small>{range}</small>}
+    </button>
+  );
 }
 
-export function CalendarGrid({ days, today, events, timeZone, onCreate, onOpen }: Props) {
+export function CalendarGrid({ days, today, events, timeZone, onCreate, onOpen, revealId }: Props) {
   const grid = useRef<HTMLElement>(null);
   const firstHour = useRef<HTMLLIElement>(null);
   const [now, setNow] = useState(() => Temporal.Now.instant());
   const zonedNow = now.toZonedDateTimeISO(timeZone);
   const columns = days.map((day) => ({ day, events: eventsOnDay(events, day, timeZone) }));
+  const reveal = revealId && events.some((event) => event.id === revealId) ? revealId : undefined;
+  const nowMinutes = wallMinute(now, timeZone);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Temporal.Now.instant()), 60_000);
@@ -119,36 +137,96 @@ export function CalendarGrid({ days, today, events, timeZone, onCreate, onOpen }
     if (grid.current && firstHour.current) grid.current.scrollTop = 8 * firstHour.current.offsetHeight;
   }, [days.length]);
 
-  return <section className="calendar-scroll" aria-label="Saatli takvim" tabIndex={0} ref={grid}
-    style={{ "--calendar-days": days.length } as CSSProperties}>
-    <header className="calendar-grid-header calendar-columns">
-      <p className="calendar-axis-label">Saat</p>
-      {columns.map(({ day }) => <p key={day.toString()} className="calendar-day-label" data-today={day.equals(today)}>
-        {day.toLocaleString("tr-TR", { weekday: "short" })}
-        <time dateTime={day.toString()} aria-current={day.equals(today) ? "date" : undefined}>{day.day}</time>
-      </p>)}
-      <p className="calendar-axis-label calendar-all-day-label">Tüm gün</p>
-      {columns.map(({ day, events: records }) => <section key={day.toString()} className="calendar-all-day" aria-label={`${day.toLocaleString("tr-TR", { day: "numeric", month: "long" })}, tüm gün`}>
-        {records.filter((event) => event.all_day).map((event) => <EventCard key={event.id} event={event} onOpen={onOpen} />)}
-      </section>)}
-    </header>
-    <section className="calendar-time-grid calendar-columns" aria-label="Saatli etkinlikler">
-      <ol className="calendar-hour-labels" aria-hidden="true">
-        {hours.map((hour) => <li key={hour} ref={hour === 0 ? firstHour : undefined}>{clock(hour * 60)}</li>)}
-      </ol>
-      {columns.map(({ day, events: records }) => <section key={day.toString()} className="calendar-day-column"
-        aria-label={day.toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long" })}>
-        {hours.map((hour) => <button key={hour} type="button" className="calendar-slot" tabIndex={-1}
-          aria-label={`${day.toLocaleString("tr-TR", { day: "numeric", month: "long" })} ${clock(hour * 60)} için etkinlik ekle`}
-          onClick={() => onCreate(day, hour)} />)}
-        {placeEvents(records, day, timeZone).map(({ event, start, end, top, bottom, lane, lanes }) => <EventCard
-          key={event.id} event={event} range={`${clock(start)} – ${clock(end)}`} short={bottom - top < 42}
-          multiline={bottom - top >= 57} onOpen={onOpen}
-          style={{ insetBlockStart: `${top / minutesPerDay * 100}%`, blockSize: `calc(${(bottom - top) / minutesPerDay * 100}% - .1875rem)`,
-            insetInlineStart: `${lane / lanes * 100}%`, inlineSize: `calc(${100 / lanes}% - .375rem)` }} />)}
-        {day.equals(zonedNow.toPlainDate()) && <hr className="calendar-now" aria-label={`Şu an ${clock(wallMinute(now, timeZone))}`}
-          style={{ insetBlockStart: `${wallMinute(now, timeZone) / minutesPerDay * 100}%` }} />}
-      </section>)}
+  useLayoutEffect(() => {
+    if (reveal) {
+      grid.current?.querySelector(`[data-event-id="${CSS.escape(reveal)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [reveal]);
+
+  return (
+    <section
+      className="calendar-scroll"
+      aria-label="Saatli takvim"
+      tabIndex={0}
+      ref={grid}
+      style={{ "--calendar-days": days.length } as CSSProperties}
+    >
+      <header className="calendar-grid-header calendar-columns">
+        <p className="calendar-axis-label">Saat</p>
+        {columns.map(({ day }) => (
+          <p key={day.toString()} className="calendar-day-label" data-today={day.equals(today)}>
+            <span className="calendar-weekday">{day.toLocaleString("tr-TR", { weekday: "short" })}</span>
+            <time dateTime={day.toString()} aria-current={day.equals(today) ? "date" : undefined}>{day.day}</time>
+          </p>
+        ))}
+        <p className="calendar-axis-label calendar-all-day-label">Tüm gün</p>
+        {columns.map(({ day, events: records }) => (
+          <section
+            key={day.toString()}
+            className="calendar-all-day"
+            data-today={day.equals(today) ? "true" : undefined}
+            aria-label={`${day.toLocaleString("tr-TR", { day: "numeric", month: "long" })}, tüm gün`}
+          >
+            {records.filter((event) => event.all_day).map((event) => (
+              <EventCard key={event.id} event={event} onOpen={onOpen} />
+            ))}
+          </section>
+        ))}
+      </header>
+
+      <section className="calendar-time-grid calendar-columns" aria-label="Saatli etkinlikler">
+        <ol className="calendar-hour-labels" aria-hidden="true">
+          {hours.map((hour) => (
+            <li key={hour} ref={hour === 0 ? firstHour : undefined}>
+              <span>{clock(hour * 60)}</span>
+            </li>
+          ))}
+        </ol>
+        {columns.map(({ day, events: records }) => (
+          <section
+            key={day.toString()}
+            className="calendar-day-column"
+            data-today={day.equals(today) ? "true" : undefined}
+            aria-label={day.toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long" })}
+          >
+            {hours.map((hour) => (
+              <button
+                key={hour}
+                type="button"
+                className="calendar-slot"
+                tabIndex={-1}
+                aria-label={`${day.toLocaleString("tr-TR", { day: "numeric", month: "long" })} ${clock(hour * 60)} için etkinlik ekle`}
+                onClick={() => onCreate(day, hour)}
+              />
+            ))}
+            {placeEvents(records, day, timeZone).map(({ event, start, end, top, bottom, lane, lanes }) => (
+              <EventCard
+                key={event.id}
+                event={event}
+                range={`${clock(start)} – ${clock(end)}`}
+                short={bottom - top < 42}
+                multiline={bottom - top >= 57}
+                onOpen={onOpen}
+                style={{
+                  insetBlockStart: `${top / minutesPerDay * 100}%`,
+                  blockSize: `calc(${(bottom - top) / minutesPerDay * 100}% - .25rem)`,
+                  insetInlineStart: `${lane / lanes * 100}%`,
+                  inlineSize: `calc(${100 / lanes}% - .375rem)`,
+                }}
+              />
+            ))}
+            {day.equals(zonedNow.toPlainDate()) && (
+              <hr
+                className="calendar-now"
+                data-time={clock(nowMinutes)}
+                aria-label={`Şu an ${clock(nowMinutes)}`}
+                style={{ insetBlockStart: `${nowMinutes / minutesPerDay * 100}%` }}
+              />
+            )}
+          </section>
+        ))}
+      </section>
     </section>
-  </section>;
+  );
 }

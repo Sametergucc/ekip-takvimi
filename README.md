@@ -1,6 +1,8 @@
 # Ekip Takvimi
 
-Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini aynı ay görünümünde gösterir. Bir gün seçildiğinde o günün ajandası açılır. Ay yaprağını sürükleyerek sonraki aya geçebilir ve seçtiğin güne bir renkli not sabitleyebilirsin. Sabitlenen notlar kişisel hesabında tutulur. **Ekibim** üzerinden ekip oluşturabilir veya kodla bir ekibe katılabilirsin. [Tear-Off Calendar bileşeni](https://21st.dev/@emiralbayrak038/components/tear-off-calendar)
+Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini Gün, İş haftası, Hafta ve Ay görünümlerinde gösterir. Gün ve hafta çizelgelerinde boş bir saate tıklayarak etkinlik ekleyebilirsin. **Bugünün yapılacakları** saatli ve tüm gün görevlerini işaretleyebileceğin bir liste sunar. Ay görünümünde ve **Notlarım** ekranında günlere kişisel notlar sabitleyebilirsin. [Tear-Off Calendar bileşeni](https://21st.dev/@emiralbayrak038/components/tear-off-calendar)
+
+Tarihi belirsiz etkinlik ve yapılacakları tahmini süreyle **Planlanacaklar** sırasına ekle. Saat önerileri seçtiğin tarihten itibaren yedi gün boyunca 09.00–18.00 aralığını tarar. **Ekibim** üzerinden ekip oluşturabilir, kodla bir ekibe katılabilir ve müsaitlik paylaşımını açabilirsin. Öneriler uygun kişi sayısını gösterir. Müsaitliğini paylaşmayan üyelerin takvimleri öneriye dahil edilmez.
 
 ## Yerel kurulum
 
@@ -53,11 +55,15 @@ Tüm uygulama işlemleri aynı origin üzerinden çalışır. Giriş, Supabase o
 | `GET /api/teams/{teamId}/members` | `[{user_id,email,role}]` |
 | `DELETE /api/teams/{teamId}/members/{userId}` | 204 |
 | `POST /api/teams/{teamId}/code` | 201, yeni `{code}` |
+| `PATCH /api/teams/{teamId}/availability` | `{share}` → kullanıcının bu ekip için müsaitlik tercihi |
 | `POST /api/teams/join` | `{code}` → `{team_id}`. Kodlar büyük/küçük harf duyarsızdır ve tireyle yazılabilir |
 | `GET /api/events?from=2026-12-01&to=2027-01-01&view=all` | Aralıkla kesişen görünür kayıtlar. Liste yanıtı ekip adı için `team_name` ekler |
 | `POST /api/events` | Etkinlik alanları ve isteğe bağlı `team_id` → 201, etkinlik |
+| `GET /api/events/queue` | Erişilebilir tarihsiz planlar |
 | `GET /api/events/{eventId}` | Tek etkinlik |
+| `GET /api/events/{eventId}/availability?from=2026-12-15&time_zone=Europe/Istanbul` | Tarihsiz kayıt için `{total,checked,slots}` |
 | `PUT /api/events/{eventId}` | Güncel `version` ve düzenlenebilir etkinlik alanları → güncellenen etkinlik |
+| `PATCH /api/events/{eventId}` | `{version,completed}` → yapılacağın güncel durumu |
 | `DELETE /api/events/{eventId}` | `{version}` → 204 |
 
 ### Tarihler ve örnek istekler
@@ -78,6 +84,8 @@ Aşağıdaki `POST /api/events` isteği kişisel ve saatli bir etkinlik oluştur
 ```
 
 Ekip etkinliği oluşturmak için isteğe `team_id` ekle. Saatli kayıtlarda UTC veya açık UTC farkı içeren ISO 8601 zaman damgaları kullan. PostgreSQL bu zamanları saat diliminden bağımsız anlar olarak saklar. Aynı günün tüm gün kaydı için `all_day: true`, `start_date: "2026-12-14"` ve `end_date: "2026-12-15"` gönder. Tüm gün bitişi de hariçtir. Arayüzdeki **Son gün** alanı dahildir ve API’ye gönderilirken bir gün eklenir.
+
+Yapılacak oluşturmak için `is_task: true` gönder. Tarihsiz kayıtlar `all_day: false` ve `planning_minutes` alır. Takvime yerleştirmek için `PUT` isteğinde başlangıç ve bitişi gönder. Tamamlanma durumu `completed_at` alanında görünür.
 
 Kayıt yanıtında `id`, `owner_id`, `team_id`, `created_by`, `updated_by`, `created_at`, `updated_at`, `version` ve etkinlik alanları bulunur. Kullanılmayan tarih/saat çifti `null` döner. Kapsam, sahip ve ekip oluşturma sırasında belirlenir. Güncellemede etkinlik alanlarını ve eldeki `version` değerini gönder. Kayıt sürümü eşleşmezse son kaydı al ve değişiklikleri yeniden uygula.
 

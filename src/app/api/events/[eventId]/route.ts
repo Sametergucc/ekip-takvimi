@@ -23,6 +23,16 @@ export function PUT(request: Request, { params }: Context) {
   });
 }
 
+export function PATCH(request: Request, { params }: Context) {
+  return withUser(request, async (db) => {
+    const eventId = validated(id, (await params).eventId);
+    const input = await body(request, z.strictObject({ version, completed: z.boolean() }));
+    return json(dbData(await db.rpc("calendar_complete_task", {
+      p_event: eventId, p_version: input.version, p_completed: input.completed,
+    })));
+  });
+}
+
 export function DELETE(request: Request, { params }: Context) {
   return withUser(request, async (db) => {
     const eventId = validated(id, (await params).eventId);

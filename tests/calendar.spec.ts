@@ -10,6 +10,145 @@ const timed = (title: string) => ({
   title, all_day: false, starts_at: "2026-12-14T09:00:00Z", ends_at: "2026-12-14T10:00:00Z",
 });
 
+test("Plan sırası, ekip müsaitliği izni ve saatli yapılacakların tamamlanması", async ({ playwright, baseURL }) => {
+  const [owner, member, outsider] = await Promise.all(Array.from({ length: 3 }, () => playwright.request.newContext({ baseURL })));
+  try {
+    await Promise.all([owner, member, outsider].map((actor) => register(actor, createEmail("plan"))));
+    const shared = await team(owner, "Planlama");
+    await response(await member.post("/api/teams/join", { data: { code: shared.code } }));
+    const pending = await event(owner, { title: "Ortak hazırlık", all_day: false, is_task: true, team_id: shared.id, planning_minutes: 60 });
+    const privatePlan = await event(owner, { title: "Kişisel taslak", all_day: false, planning_minutes: 45 });
+    const day = Temporal.Now.plainDateISO("Europe/Istanbul").add({ days: 2 });
+    const query = `?from=${day}&to=${day.add({ days: 7 })}&time_zone=Europe%2FIstanbul`;
+    const schedule = `/api/events/${pending.id}/availability?from=${day}&time_zone=Europe%2FIstanbul`;
+    const permissions = `/api/teams/${shared.id}/availability`;
+    const memberBusy = await event(member, {
+      title: "Özel ayrıntı", all_day: true, start_date: day.toString(), end_date: day.add({ days: 1 }).toString(),
+    });
+
+    expect(await response(await member.get("/api/events/queue"))).toEqual([expect.objectContaining({ id: pending.id, team_name: "Planlama" })]);
+    expect(await response(await owner.get("/api/events/queue"))).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: pending.id }), expect.objectContaining({ id: privatePlan.id }),
+    ]));
+    expect(await response(await owner.get("/api/events" + query))).toEqual([]);
+    await failure(await outsider.get(schedule), 404, "not_found");
+    await failure(await outsider.patch(permissions, { data: { share: true } }), 404, "not_found");
+    await failure(await owner.get(`/api/events/${memberBusy.id}`), 404, "not_found");
+    expect(await response(await owner.get(schedule))).toMatchObject({ checked: 1, total: 2 });
+
+    expect(await response(await member.patch(permissions, { data: { share: true } }))).toBe(true);
+    expect(await response(await member.get("/api/teams"))).toEqual([expect.objectContaining({ id: shared.id, share_availability: true })]);
+    const availability = await response<{ total: number; checked: number; slots: { starts_at: string; ends_at: string; available: number }[] }>(await owner.get(schedule));
+    expect(availability).toMatchObject({ checked: 2, total: 2, slots: expect.arrayContaining([expect.objectContaining({ available: 2 })]) });
+    const slot = availability.slots[0];
+    expect(Temporal.Instant.from(slot.starts_at).toZonedDateTimeISO("Europe/Istanbul").toPlainDate().equals(day)).toBe(false);
+    expect(JSON.stringify(availability)).not.toContain("Özel ayrıntı");
+
+    const path = `/api/events/${pending.id}`;
+    const scheduled = await response<Record>(await owner.put(path, { data: {
+      title: pending.title, version: pending.version, all_day: false, starts_at: slot.starts_at, ends_at: slot.ends_at,
+    } }));
+    expect(await response(await member.get("/api/events/queue"))).toEqual([]);
+    expect(await response(await member.get("/api/events" + query + "&view=team&team_id=" + shared.id)))
+      .toEqual([expect.objectContaining({ id: pending.id, is_task: true })]);
+    const completed = await response<Record>(await member.patch(path, { data: { version: scheduled.version, completed: true } }));
+    expect(completed).toMatchObject({ completed_at: expect.any(String), version: scheduled.version + 1 });
+    await failure(await owner.patch(path, { data: { version: scheduled.version, completed: false } }), 409, "event_version_conflict");
+    expect(await response(await owner.patch(path, { data: { version: completed.version, completed: false } }))).toMatchObject({ completed_at: null });
+    expect(await response(await member.patch(permissions, { data: { share: false } }))).toBe(false);
+  } finally {
+    await Promise.all([owner.dispose(), member.dispose(), outsider.dispose()]);
+  }
+});
+
+test("Farklı tarihe eklenen saatli etkinlik kayıttan sonra görünür", async ({ page }) => {
+  await register(page.request, createEmail("etkinlik"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Etkinlik ekle", exact: true }).click();
+  await page.getByLabel("Başlık").fill("Sonraki ay toplantısı");
+  const day = Temporal.Now.plainDateISO("Europe/Istanbul").add({ months: 1, days: 2 }).toString();
+  await page.getByLabel("Başlangıç", { exact: true }).fill(day + "T14:00");
+  await expect(page.getByLabel("Bitiş", { exact: true })).toHaveValue(new RegExp(`^${day}T15:00(?::00)?$`));
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Etkinlik kaydedildi." })).toBeVisible();
+  const saved = page.getByRole("button", { name: "Sonraki ay toplantısı etkinliğini düzenle" });
+  await expect(saved).toBeVisible();
+  await expect(saved).toContainText(/14:00\s*–\s*15:00/);
+  await expect(saved).toBeInViewport();
+});
+
+test("Telefonda alt menü, arama ve takvim görünümleri taşmadan çalışır", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await register(page.request, createEmail("mobil"));
+  const day = Temporal.Now.plainDateISO("Europe/Istanbul");
+  await event(page.request, {
+    title: "Mobil toplantı", all_day: false,
+    starts_at: `${day}T14:00:00+03:00`, ends_at: `${day}T15:00:00+03:00`,
+  });
+  await page.goto("/");
+
+  const navigation = page.getByRole("navigation", { name: "Mobil gezinme" });
+  await expect(navigation.getByRole("button", { name: "Takvimim" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Günün ajandası" }).getByText("Mobil toplantı")).toBeVisible();
+  await page.getByRole("button", { name: "Etkinlik ara", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Görünümde etkinlik ara" });
+  await expect(search).toBeFocused();
+  await search.fill("eşleşmeyen kayıt");
+  await expect(page.getByText("Bu görünümde aramana uyan etkinlik yok.")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+
+  await page.getByRole("combobox", { name: "Takvim filtresi" }).selectOption("all");
+  const period = page.getByRole("combobox", { name: "Takvim görünümü" });
+  await period.selectOption("week");
+  await expect(page.getByRole("region", { name: "Haftanın ajandası" }).getByText("Mobil toplantı")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Saatli takvim" })).toHaveCount(0);
+  await period.selectOption("month");
+  const month = page.getByRole("region", { name: "Aylık takvim" });
+  await expect(month).toBeVisible();
+  await expect(month.getByRole("button", { pressed: true })).toHaveAttribute("aria-current", "date");
+  await period.selectOption("day");
+  await page.getByRole("button", { name: "Saat çizelgesi", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Saatli takvim" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect(navigation).toBeInViewport();
+  await navigation.getByRole("button", { name: "Profilim" }).click();
+  await expect(page.getByRole("button", { name: "Çıkış yap", exact: true })).toBeVisible();
+});
+
+test("Bugünün yapılacakları ve tarihsiz etkinliği tarayıcıdan planlama", async ({ page }) => {
+  await register(page.request, createEmail("yapilacak"));
+  await page.goto("/");
+  const today = page.getByRole("region", { name: "Bugünün yapılacakları" });
+  await today.getByRole("button", { name: "Yapılacak ekle", exact: true }).click();
+  await page.getByLabel("Başlık").fill("Dosyaları hazırla");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  const done = today.getByRole("checkbox", { name: "Dosyaları hazırla tamamlandı" });
+  await done.click();
+  await expect(done).toBeChecked();
+  await expect(done).toBeEnabled();
+  await expect(today.getByText("1/1 tamamlandı")).toBeVisible();
+  const period = page.getByRole("combobox", { name: "Takvim görünümü" });
+  await period.selectOption("week");
+  await expect(page.getByRole("region", { name: "Saatli takvim" }).getByText("Dosyaları hazırla")).toBeVisible();
+  await period.selectOption("day");
+  await expect(page.getByRole("region", { name: "Saatli takvim" })).toBeVisible();
+  await period.selectOption("month");
+  await expect(page.locator("#agenda-date")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ay yapraklı takvim" })).toBeVisible();
+
+  const queue = page.getByRole("region", { name: "Planlanacaklar" });
+  await queue.getByRole("button", { name: "Sıraya ekle" }).click();
+  await page.getByLabel("Başlık").fill("Planlama oturumu");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await queue.getByRole("button", { name: "Planlama oturumu için saat planla" }).click();
+  await page.getByRole("region", { name: "Müsait saatler" }).getByRole("button", { name: /saati seç/ }).first().click();
+  await expect(page.getByLabel("Başlangıç", { exact: true })).not.toHaveValue("");
+  await page.getByRole("button", { name: "Kaydet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Planlama oturumu etkinliğini düzenle" })).toBeVisible();
+  await expect(queue.getByRole("button", { name: "Planlama oturumu için saat planla" })).toHaveCount(0);
+});
+
 async function expectDarkText(element: Locator) {
   await expect(element).toBeVisible();
   const lightestChannel = await element.evaluate((node) => {
@@ -246,9 +385,12 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   const view = page.getByRole("combobox", { name: "Takvim görünümü" });
   await view.selectOption("day");
   const currentDay = today.toLocaleString("tr-TR", { day: "numeric", month: "long" });
-  await page.getByRole("button", { name: `${currentDay} 09:00 için etkinlik ekle`, exact: true }).click();
+  await page.getByRole("button", { name: `${currentDay} 10:00 için etkinlik ekle`, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Etkinlik ekle" });
-  await expect(dialog.getByLabel("Başlangıç", { exact: true })).toHaveValue(`${today}T09:00`);
+  const start = dialog.getByLabel("Başlangıç", { exact: true });
+  await expect(start).toHaveValue(`${today}T10:00`);
+  await start.fill(`${today}T09:00`);
+  await expect(dialog.getByLabel("Bitiş", { exact: true })).toHaveValue(`${today}T10:00`);
   await dialog.getByLabel("Başlık").fill("Tasarım hazırlığı");
   await dialog.getByRole("button", { name: "Kaydet" }).click();
   const meetup = page.getByRole("button", { name: "Ekip toplantısı etkinliğini düzenle" });
