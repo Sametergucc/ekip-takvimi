@@ -1,6 +1,6 @@
 # Ekip Takvimi
 
-Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini Gün, İş haftası, Hafta ve Ay görünümlerinde gösterir. Gün ve hafta çizelgelerinde boş bir saate tıklayarak etkinlik ekleyebilirsin. **Bugünün yapılacakları** saatli ve tüm gün görevlerini işaretleyebileceğin bir liste sunar. **Notlarım** ekranında Genel, Fikirler, Yapılacaklar ve Toplantılar bölümlerine kişisel not ekleyebilirsin. Eski takvim notlarını Genel bölümünde bulabilirsin.
+Türkçe arayüzlü bir ekip takvimi. **Takvimim** kişisel ve ekip etkinliklerini Gün, İş haftası, Hafta ve Ay görünümlerinde gösterir. Gün ve hafta çizelgelerinde boş bir saate tıklayarak etkinlik ekleyebilirsin. **Bugünün yapılacakları** saatli ve tüm gün görevlerini işaretleyebileceğin bir liste sunar. **Notlarım** ekranında Genel, Fikirler, Yapılacaklar ve Toplantılar bölümlerine not ekleyebilir ve notlarını üyesi olduğun bir ekiple paylaşabilirsin. Eski takvim notlarını kişisel notlarının Genel bölümünde bulabilirsin.
 
 Tarihi belirsiz etkinlik ve yapılacakları tahmini süreyle **Planlanacaklar** sırasına ekle. Saat önerileri seçtiğin tarihten itibaren yedi gün boyunca 09.00–18.00 aralığını tarar. **Ekibim** üzerinden ekip oluşturabilir, kodla bir ekibe katılabilir ve müsaitlik paylaşımını açabilirsin. Öneriler uygun kişi sayısını gösterir. Müsaitliğini paylaşmayan üyelerin takvimleri öneriye dahil edilmez.
 

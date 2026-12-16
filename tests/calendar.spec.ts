@@ -246,6 +246,41 @@ test("Bölümlere kaydedilen kişisel notlar yalnızca sahibine görünür", asy
   }
 });
 
+test("Paylaşılan notu yalnızca ekip üyeleri görür ve yazarı düzenler", async ({ playwright, baseURL }) => {
+  const [owner, member, outsider] = await Promise.all(Array.from({ length: 3 }, () => playwright.request.newContext({ baseURL })));
+  try {
+    const [, memberProfile] = await Promise.all([owner, member, outsider].map((actor) => register(actor, createEmail("ekip-notu"))));
+    const shared = await team(owner, "Not ekibi");
+    await response(await member.post("/api/teams/join", { data: { code: shared.code } }));
+    const route = "/api/personal-notes";
+    const teamRoute = `${route}?team_id=${shared.id}`;
+    const id = randomUUID();
+    const fields = { section: "meetings", title: "Kararlar", content: "Sunum perşembe günü." };
+    await response(await owner.post(route, { data: { ...fields, id } }), 201);
+    expect(await response(await member.get(teamRoute))).toEqual([]);
+
+    const published = await response(await owner.put(`${route}/${id}`, { data: { ...fields, team_id: shared.id, version: 1 } }));
+    expect(await response(await member.get(teamRoute))).toEqual([published]);
+    expect(await response(await owner.get(route))).toEqual([]);
+    await failure(await outsider.get(teamRoute), 403, "forbidden");
+    await failure(await outsider.post(route, { data: { ...fields, id: randomUUID(), team_id: shared.id } }), 403, "forbidden");
+    await failure(await member.put(`${route}/${id}`, { data: { ...fields, version: 2 } }), 404, "not_found");
+    await failure(await member.delete(`${route}/${id}`, { data: { version: 2 } }), 404, "not_found");
+
+    const restored = await response(await owner.put(`${route}/${id}`, { data: { ...fields, team_id: null, version: 2 } }));
+    expect(await response(await member.get(teamRoute))).toEqual([]);
+    expect(await response(await owner.get(route))).toEqual([restored]);
+
+    await response(await member.post(route, { data: { ...fields, id: randomUUID(), team_id: shared.id } }), 201);
+    expect(await response(await owner.get(teamRoute))).toHaveLength(1);
+    const revoked = await owner.delete(`/api/teams/${shared.id}/members/${memberProfile.user_id}`);
+    expect(revoked.status()).toBe(204);
+    await failure(await member.get(teamRoute), 403, "forbidden");
+  } finally {
+    await Promise.all([owner.dispose(), member.dispose(), outsider.dispose()]);
+  }
+});
+
 test("Hackathon oluşturma, ekip erişimi ve son tarih doğrulaması", async ({ page, playwright, baseURL }) => {
   const member = await playwright.request.newContext({ baseURL });
   const memberEmail = createEmail("hackathon-uye");

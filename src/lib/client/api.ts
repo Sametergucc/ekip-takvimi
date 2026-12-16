@@ -50,7 +50,9 @@ export const client = {
     send<Hackathon>(hackathonPath(teamId) + "/" + id, "PUT", fields),
   deleteHackathon: (teamId: string, id: string, version: number) =>
     send<void>(hackathonPath(teamId) + "/" + id, "DELETE", { version }),
-  personalNotes: (signal?: AbortSignal) => request<PersonalNote[]>("/personal-notes", { signal }),
+  personalNotes: (teamId: string | null, signal?: AbortSignal) => request<PersonalNote[]>(
+    teamId ? "/personal-notes?" + new URLSearchParams({ team_id: teamId }) : "/personal-notes", { signal },
+  ),
   createNote: (id: string, fields: NoteFields) => send<PersonalNote>("/personal-notes", "POST", { id, ...fields }),
   updateNote: (id: string, version: number, fields: NoteFields) => send<PersonalNote>("/personal-notes/" + id, "PUT", { version, ...fields }),
   deleteNote: (id: string, version: number) => send<void>("/personal-notes/" + id, "DELETE", { version }),

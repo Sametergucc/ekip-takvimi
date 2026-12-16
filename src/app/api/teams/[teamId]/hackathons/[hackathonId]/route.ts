@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError, body, dbData, json, noContent, validated, withUser } from "@/lib/server/api";
-import { requireHackathonTeam } from "@/lib/server/hackathons";
+import { requireTeamMembership } from "@/lib/server/team-membership";
 import type { DatabaseClient } from "@/lib/server/supabase";
 import { hackathonUpdate, id, version } from "@/lib/server/validation";
 
@@ -18,7 +18,7 @@ async function missingOrChanged(db: DatabaseClient, teamId: string, hackathonId:
 export function PUT(request: Request, { params }: Params) {
   return withUser(request, async (db, user) => {
     const { teamId, hackathonId } = validated(ids, await params);
-    await requireHackathonTeam(db, teamId, user.id);
+    await requireTeamMembership(db, teamId, user.id);
     const { version: current, note, application_url, ...fields } = await body(request, hackathonUpdate);
     const record = dbData(await db.from("team_hackathons").update({
       ...fields, note: note || null, application_url: application_url ?? null,
@@ -31,7 +31,7 @@ export function PUT(request: Request, { params }: Params) {
 export function DELETE(request: Request, { params }: Params) {
   return withUser(request, async (db, user) => {
     const { teamId, hackathonId } = validated(ids, await params);
-    await requireHackathonTeam(db, teamId, user.id);
+    await requireTeamMembership(db, teamId, user.id);
     const { version: current } = await body(request, deletion);
     const record = dbData(await db.from("team_hackathons").delete()
       .eq("team_id", teamId).eq("id", hackathonId).eq("version", current).select("id").maybeSingle());

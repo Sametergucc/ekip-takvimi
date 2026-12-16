@@ -11,5 +11,5 @@ export const noteSectionLabels: Record<NoteSection, string> = {
 export const noteTitleLimit = 120;
 export const noteContentLimit = 10_000;
 
-export type NoteFields = { section: NoteSection; title: string; content: string };
-export type PersonalNote = NoteFields & { id: string; updated_at: string; version: number };
+export type NoteFields = { section: NoteSection; title: string; content: string; team_id: string | null };
+export type PersonalNote = NoteFields & { id: string; owner_id: string; updated_at: string; version: number };

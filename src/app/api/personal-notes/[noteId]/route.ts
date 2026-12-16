@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError, body, dbData, json, noContent, validated, withUser } from "@/lib/server/api";
 import { noteColumns, noteUpdate } from "@/lib/server/personal-notes";
 import type { DatabaseClient } from "@/lib/server/supabase";
+import { requireTeamMembership } from "@/lib/server/team-membership";
 import { id, version } from "@/lib/server/validation";
 
 type Params = RouteContext<"/api/personal-notes/[noteId]">;
@@ -18,6 +19,7 @@ export function PUT(request: Request, { params }: Params) {
   return withUser(request, async (db, user) => {
     const noteId = validated(id, (await params).noteId);
     const { version: current, ...fields } = await body(request, noteUpdate);
+    if (fields.team_id) await requireTeamMembership(db, fields.team_id, user.id);
     const note = dbData(await db.from("personal_notes").update({
       ...fields, updated_at: new Date().toISOString(), version: current + 1,
     }).eq("owner_id", user.id).eq("id", noteId).eq("version", current).select(noteColumns).maybeSingle());

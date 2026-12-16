@@ -225,7 +225,7 @@ export function Workspace() {
           />
         ) : (
           <p className="topbar-context">
-            {teamPanel ? "Ekip yönetimi & müsaitlik" : panel === "notlarim" ? "Kişisel notlar" : "Hesap & tercihler"}
+            {teamPanel ? "Ekip yönetimi & müsaitlik" : panel === "notlarim" ? "Notlar" : "Hesap & tercihler"}
           </p>
         )}
 
@@ -270,7 +270,7 @@ export function Workspace() {
         ) : panel === "profilim" ? (
           <ProfilePanel profile={profile} onSave={setProfile} />
         ) : panel === "notlarim" ? (
-          <PersonalNotes key={profile.user_id} timeZone={profile.time_zone} />
+          <PersonalNotes key={profile.user_id} timeZone={profile.time_zone} userId={profile.user_id} teams={teams} preferredTeamId={teamId} />
         ) : (
           <Calendar
             key={profile.time_zone}
