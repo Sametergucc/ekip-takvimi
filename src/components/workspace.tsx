@@ -8,8 +8,9 @@ import type { Profile, Team, View } from "@/lib/contracts";
 import { dateOf, todayIn } from "@/lib/dates";
 import { client, errorText, RequestFailure } from "@/lib/client/api";
 import { AuthScreen, Brand } from "./auth-screen";
-import { Calendar, CalendarNotes } from "./calendar";
+import { Calendar } from "./calendar";
 import { calendarColor } from "./calendar-grid";
+import { PersonalNotes } from "./personal-notes";
 import { ProfilePanel } from "./profile-panel";
 import { TeamSettings } from "./team-settings";
 import { CommandSearch } from "./ui/command-search";
@@ -174,7 +175,7 @@ export function Workspace() {
           ))}
         </nav>
 
-        <MiniCalendar today={today} selectedDate={miniSelected} onSelectDate={jumpToDate} />
+        {panel !== "notlarim" && <MiniCalendar today={today} selectedDate={miniSelected} onSelectDate={jumpToDate} />}
 
         <section className="sidebar-actions sidebar-calendars" aria-labelledby="sidebar-calendar-label">
           <h2 className="sidebar-label" id="sidebar-calendar-label">Takvimler</h2>
@@ -224,7 +225,7 @@ export function Workspace() {
           />
         ) : (
           <p className="topbar-context">
-            {teamPanel ? "Ekip yönetimi & müsaitlik" : panel === "notlarim" ? "Kişisel yapraklı notlar" : "Hesap & tercihler"}
+            {teamPanel ? "Ekip yönetimi & müsaitlik" : panel === "notlarim" ? "Kişisel notlar" : "Hesap & tercihler"}
           </p>
         )}
 
@@ -269,7 +270,7 @@ export function Workspace() {
         ) : panel === "profilim" ? (
           <ProfilePanel profile={profile} onSave={setProfile} />
         ) : panel === "notlarim" ? (
-          <CalendarNotes key={profile.time_zone} timeZone={profile.time_zone} />
+          <PersonalNotes key={profile.user_id} timeZone={profile.time_zone} />
         ) : (
           <Calendar
             key={profile.time_zone}

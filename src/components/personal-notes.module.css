@@ -1,0 +1,65 @@
+.page { margin-inline: auto; }
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-block-end: .75rem;
+  border-block-end: 1px solid var(--rule);
+}
+.sections button { box-shadow: none; }
+.sections button[aria-pressed="true"] {
+  border-color: var(--accent-ring);
+  background: var(--accent-tint);
+  color: var(--accent-hover);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.editor, .library {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding: clamp(.875rem, 2vw, 1.375rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+.field { color: var(--ink-soft); font-size: .875rem; font-weight: 600; }
+.field :is(input, select, textarea) { inline-size: 100%; font-weight: 400; }
+.field textarea { resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.notice { color: var(--success-ink); font-size: .875rem; }
+.empty { color: var(--muted); font-size: .875rem; }
+
+.list { display: grid; margin: 0; padding: 0; list-style: none; }
+.list li + li { border-block-start: 1px solid var(--rule); }
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .125rem .625rem;
+  inline-size: 100%;
+  padding: .625rem .5rem;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+}
+.row:hover:not(:disabled), .row[aria-current="true"] { background: var(--paper); border-color: transparent; }
+.row :is(strong, small, time) { grid-column: 1; }
+.row :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row :is(small, time) { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.row svg { grid-column: 2; grid-row: 1; color: var(--muted); }
+
+@media (max-width: 64rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 55rem) {
+  .sections button, .actions button { min-block-size: var(--mobile-target, 2.75rem); }
+}

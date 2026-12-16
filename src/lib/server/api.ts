@@ -16,6 +16,7 @@ const messages: Record<string, string> = {
   admin_cannot_be_removed: "Ekibin yöneticisi çıkarılamaz.",
   event_version_conflict: "Etkinlik değişti. Güncel kaydı yeniden yükle.",
   hackathon_version_conflict: "Hackathon değişti. Güncel kaydı yeniden yükle.",
+  note_version_conflict: "Not başka bir oturumda değişti. Güncel kaydı listeden aç.",
   invalid_credentials: "E-posta adresini ve parolanı kontrol et.",
   user_already_exists: "Bu adresle bir hesap var. Mevcut hesabınla giriş yap.",
   signup_unavailable: "Kayıt şu anda tamamlanamadı.",

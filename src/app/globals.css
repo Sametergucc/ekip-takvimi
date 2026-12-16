@@ -749,11 +749,6 @@ form, .stack { display: grid; gap: 1rem; }
   border-color: var(--rule-strong);
 }
 
-.paper-calendar { min-width: 0; }
-.notes-stage {
-  display: grid;
-  justify-items: start;
-}
 .team-filter { display: grid; gap: 0.375rem; }
 
 @media (max-width: 64rem) {

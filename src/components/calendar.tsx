@@ -15,7 +15,6 @@ import { CalendarGrid, eventsOnDay } from "./calendar-grid";
 import { MobileAgenda, PlannerSidebar, RecordsStatus, eventDate, useRecords } from "./calendar-planner";
 import { EventEditor } from "./event-editor";
 import { MonthCalendar, monthWindow } from "./month-calendar";
-import { PinnedCalendar } from "./pinned-calendar";
 import { LiveClockPill } from "./ui/live-clock-pill";
 
 type Period = "workweek" | "week" | "day" | "month";
@@ -28,41 +27,9 @@ function dateRangeLabel(start: Temporal.PlainDate, end: Temporal.PlainDate) {
   return rangeFormat.formatRange(start.toZonedDateTime("UTC").epochMilliseconds, end.toZonedDateTime("UTC").epochMilliseconds);
 }
 
-function countMonth(events: CalendarEvent[], month: Temporal.PlainDate, timeZone: string) {
-  const counts: Record<string, number> = {};
-  for (let day = 1; day <= month.daysInMonth; day++) {
-    const date = month.with({ day });
-    counts[date.toString()] = eventsOnDay(events, date, timeZone).length;
-  }
-  return counts;
-}
-
 function matchesSearch(event: CalendarEvent, term: string) {
   return !term || [event.title, event.description, event.location, event.team_name]
     .some((value) => value?.toLocaleLowerCase("tr-TR").includes(term));
-}
-
-export function CalendarNotes({ timeZone }: { timeZone: string }) {
-  const today = todayIn(timeZone);
-  const [day, setDay] = useState(today.toString());
-  const [revision, setRevision] = useState(0);
-  const month = dateOf(day).with({ day: 1 });
-  const from = month.toString();
-  const to = month.add({ months: 1 }).toString();
-  const load = useCallback((signal: AbortSignal) => client.events({ from, to, view: "personal", time_zone: timeZone }, signal), [from, to, timeZone]);
-  const { current } = useRecords(`${from}/${revision}`, load);
-  return (
-    <section className="workspace-section notes-section">
-      <header className="section-title section-intro">
-        <Heading level={1}>Notlarım</Heading>
-        <p className="muted">Günlere renkli yapışkan notlar sabitle, ay yapraklarını koparıp ilerle.</p>
-      </header>
-      {current?.error ? <RecordsStatus result={current} loading="" onRetry={() => setRevision((value) => value + 1)} /> : null}
-      <section className="notes-stage">
-        <PinnedCalendar today={today} eventCounts={countMonth(current?.events ?? [], month, timeZone)} onDayChange={setDay} />
-      </section>
-    </section>
-  );
 }
 
 export function Calendar({

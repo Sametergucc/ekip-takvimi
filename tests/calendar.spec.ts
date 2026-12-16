@@ -219,6 +219,33 @@ async function event(actor: APIRequestContext, data: object) {
   return response<Record>(await actor.post("/api/events", { data }), 201);
 }
 
+test("Bölümlere kaydedilen kişisel notlar yalnızca sahibine görünür", async ({ playwright, baseURL }) => {
+  const owner = await playwright.request.newContext({ baseURL });
+  const other = await playwright.request.newContext({ baseURL });
+  try {
+    await register(owner, createEmail("not"));
+    await register(other, createEmail("not-uye"));
+    const id = randomUUID();
+    const fields = { section: "ideas", title: "Etkinlik fikirleri", content: "İlk taslak\nİkinci satır" };
+    const route = "/api/personal-notes";
+    const noteRoute = `${route}/${id}`;
+    const created = await response(await owner.post(route, { data: { ...fields, id } }), 201);
+    expect(await response(await owner.post(route, { data: { ...fields, id } }), 201)).toEqual(created);
+    expect(await response(await owner.get(route))).toEqual([created]);
+    expect(await response(await other.get(route))).toEqual([]);
+    await failure(await other.put(noteRoute, { data: { ...fields, version: 1 } }), 404, "not_found");
+    await failure(await other.delete(noteRoute, { data: { version: 1 } }), 404, "not_found");
+    const moved = { ...fields, section: "meetings" };
+    expect(await response(await owner.put(noteRoute, { data: { ...moved, version: 1 } })))
+      .toMatchObject({ ...moved, id, version: 2 });
+    await failure(await owner.put(noteRoute, { data: { ...fields, version: 1 } }), 409, "note_version_conflict");
+    expect((await owner.delete(noteRoute, { data: { version: 2 } })).status()).toBe(204);
+    expect(await response(await owner.get(route))).toEqual([]);
+  } finally {
+    await Promise.all([owner.dispose(), other.dispose()]);
+  }
+});
+
 test("Hackathon oluşturma, ekip erişimi ve son tarih doğrulaması", async ({ page, playwright, baseURL }) => {
   const member = await playwright.request.newContext({ baseURL });
   const memberEmail = createEmail("hackathon-uye");
@@ -564,20 +591,18 @@ test("Tarayıcıdan doğrudan kayıt, kodla ekibe katılma ve takvim geçişi", 
   await expect(view).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole("button", { name: "Notlarım", exact: true }).click();
-  const monthTitle = page.locator(".toc-root [aria-hidden=false] > .toc-paper .toc-month-title");
-  await expectDarkText(monthTitle);
-  const originalMonth = await monthTitle.innerText();
-  await page.getByRole("button", { name: "Tear off this month" }).click();
-  await expect(monthTitle).not.toHaveText(originalMonth);
-  await page.getByRole("button", { name: "Put the last sheet back" }).click();
-  await expect(monthTitle).toHaveText(originalMonth);
-  await page.getByRole("button", { name: /Pin a note on the/ }).click();
-  const editor = page.getByRole("dialog", { name: "Note for this day" });
-  await editor.getByRole("button", { name: "mint", exact: true }).click();
-  await page.locator("textarea[aria-label='Note']:not([readonly])").fill("Toplantı notlarını toparla");
-  const saveNote = page.waitForResponse((reply) => reply.request().method() === "PUT" && reply.url().includes("/api/notes/"));
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  expect((await saveNote).status()).toBe(204);
+  await expect(page.getByRole("heading", { name: "Notlarım" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ay yapraklı takvim" })).toHaveCount(0);
+  const meetings = page.getByRole("button", { name: "Toplantılar", exact: true });
+  await meetings.click();
+  await expect(meetings).toHaveAttribute("aria-pressed", "true");
+  const noteContent = page.getByRole("textbox", { name: "Not", exact: true });
+  await noteContent.fill("Toplantı notlarını toparla\nSunum dosyasını paylaş");
+  const saveNote = page.waitForResponse((reply) => reply.request().method() === "POST" && reply.url().endsWith("/api/personal-notes"));
+  await page.getByRole("button", { name: "Notu kaydet", exact: true }).click();
+  expect((await saveNote).status()).toBe(201);
   await page.reload();
-  await expect(page.getByRole("button", { name: /Note: Toplantı notlarını toparla/ })).toBeVisible();
+  await meetings.click();
+  await page.getByRole("button", { name: "Toplantı notlarını toparla notunu aç" }).click();
+  await expect(noteContent).toHaveValue("Toplantı notlarını toparla\nSunum dosyasını paylaş");
 });

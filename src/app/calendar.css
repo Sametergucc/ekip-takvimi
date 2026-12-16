@@ -334,7 +334,6 @@
 .app-content[data-panel="takvimim"] > .workspace-message {
   margin-inline: var(--calendar-inset);
 }
-.notes-section { max-inline-size: 54rem; }
 
 /* ==========================================================================
    CALENDAR STREAMLINED HEADER & TOOLBAR

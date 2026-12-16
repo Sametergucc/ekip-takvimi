@@ -1,5 +1,5 @@
 import type { Availability, CalendarEvent, EventFields, Hackathon, HackathonFields, Member, Profile, Team, TeamCode, View } from "@/lib/contracts";
-import type { CalendarNote, CalendarNotes } from "@/components/ui/tear-off-calendar";
+import type { NoteFields, PersonalNote } from "@/lib/personal-notes";
 
 export class RequestFailure extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -50,9 +50,10 @@ export const client = {
     send<Hackathon>(hackathonPath(teamId) + "/" + id, "PUT", fields),
   deleteHackathon: (teamId: string, id: string, version: number) =>
     send<void>(hackathonPath(teamId) + "/" + id, "DELETE", { version }),
-  notes: (signal?: AbortSignal) => request<CalendarNotes>("/notes", { signal }),
-  saveNote: (day: string, note: CalendarNote) => send<void>("/notes/" + day, "PUT", note),
-  deleteNote: (day: string) => request<void>("/notes/" + day, { method: "DELETE" }),
+  personalNotes: (signal?: AbortSignal) => request<PersonalNote[]>("/personal-notes", { signal }),
+  createNote: (id: string, fields: NoteFields) => send<PersonalNote>("/personal-notes", "POST", { id, ...fields }),
+  updateNote: (id: string, version: number, fields: NoteFields) => send<PersonalNote>("/personal-notes/" + id, "PUT", { version, ...fields }),
+  deleteNote: (id: string, version: number) => send<void>("/personal-notes/" + id, "DELETE", { version }),
   events: (params: { from: string; to: string; view: View; team_id?: string; time_zone: string }, signal?: AbortSignal) => {
     const query = new URLSearchParams({ from: params.from, to: params.to, view: params.view, time_zone: params.time_zone });
     if (params.team_id) query.set("team_id", params.team_id);
