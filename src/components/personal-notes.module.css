@@ -1,5 +1,35 @@
 .page { margin-inline: auto; }
 
+.toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.trigger {
+  flex-shrink: 0;
+  border-color: var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+.trigger[aria-expanded="true"] { pointer-events: none; }
+
+.popover {
+  position: absolute;
+  z-index: 10;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: min(100%, 22.75rem);
+  max-block-size: min(34rem, calc(100dvh - 7rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
 .sections {
   display: flex;
   flex-wrap: wrap;
@@ -14,13 +44,15 @@
   color: var(--accent-hover);
 }
 
-.layout {
+.editor {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 1rem;
+  gap: .75rem;
+  padding: .875rem;
 }
-.editor, .library {
+.editorHeader { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.editor h2 { width: fit-content; font-size: 1rem; }
+
+.library {
   display: grid;
   gap: 1rem;
   min-inline-size: 0;
@@ -31,9 +63,17 @@
   box-shadow: var(--shadow-xs);
 }
 .field { color: var(--ink-soft); font-size: .875rem; font-weight: 600; }
-.field :is(input, select, textarea) { inline-size: 100%; font-weight: 400; }
-.field textarea { resize: vertical; }
+.field :is(input, select), .noteInput { inline-size: 100%; font-weight: 400; }
+.noteInput { resize: vertical; min-block-size: 6rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.actions > button[type="submit"] { margin-inline-start: auto; }
+.back {
+  inline-size: 2.375rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
 .notice { color: var(--success-ink); font-size: .875rem; }
 .empty { color: var(--muted); font-size: .875rem; }
 
@@ -56,10 +96,7 @@
 .row :is(small, time) { color: var(--muted); font-size: .75rem; font-weight: 500; }
 .row svg { grid-column: 2; grid-row: 1; color: var(--muted); }
 
-@media (max-width: 64rem) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-}
-
 @media (max-width: 55rem) {
-  .sections button, .actions button { min-block-size: var(--mobile-target, 2.75rem); }
+  .trigger, .sections button, .actions button { min-block-size: var(--mobile-target, 2.75rem); }
+  .back { inline-size: var(--mobile-target, 2.75rem); }
 }
